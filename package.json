@@ -1,0 +1,19 @@
+{
+  "name": "tarraco-awards",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Gala de premios interactiva de Tarraco Import Export",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "seed": "node seed.js",
+    "test": "node test/run.mjs",
+    "test:load": "node test/run.mjs --load"
+  },
+  "dependencies": {
+    "qrcode": "1.5.4"
+  }
+}

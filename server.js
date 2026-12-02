@@ -1,0 +1,316 @@
+// Servidor HTTP sin frameworks: API + SSE (tiempo real) + estáticos.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import QRCode from 'qrcode';
+import { createStore, HttpError } from './db.js';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT) || 3000;
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
+const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+const PUBLIC_DIR = path.join(ROOT, 'public');
+const ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+// ---------- Contraseña de admin ----------
+function loadAdminPassword() {
+  if (process.env.ADMIN_PASSWORD) return { pw: process.env.ADMIN_PASSWORD, src: 'variable ADMIN_PASSWORD' };
+  const f = path.join(DATA_DIR, 'admin-password.txt');
+  if (fs.existsSync(f)) return { pw: fs.readFileSync(f, 'utf8').trim(), src: f };
+  const pw = crypto.randomBytes(9).toString('base64url');
+  fs.writeFileSync(f, pw + '\n');
+  return { pw, src: f + ' (generada ahora)' };
+}
+const ADMIN = loadAdminPassword();
+const safeEq = (a, b) => {
+  const ha = crypto.createHash('sha256').update(a).digest();
+  const hb = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(ha, hb);
+};
+
+// ---------- SSE ----------
+const clients = new Set();
+let bcTimer = null;
+function broadcast() {
+  if (bcTimer) return;
+  bcTimer = setTimeout(() => { // agrupa ráfagas de votos en un único aviso
+    bcTimer = null;
+    const msg = `event: v\ndata: ${store.version()}\n\n`;
+    for (const res of clients) { try { res.write(msg); } catch { clients.delete(res); } }
+  }, 150);
+}
+const store = createStore(DATA_DIR, broadcast);
+setInterval(() => {
+  for (const res of clients) { try { res.write(': ping\n\n'); } catch { clients.delete(res); } }
+}, 15000).unref();
+
+// ---------- Utilidades HTTP ----------
+function lanUrl() {
+  for (const list of Object.values(os.networkInterfaces()))
+    for (const i of list || []) if (i.family === 'IPv4' && !i.internal) return `http://${i.address}:${PORT}`;
+  return `http://localhost:${PORT}`;
+}
+const publicUrl = () => process.env.PUBLIC_URL?.replace(/\/$/, '') || store.getSetting('public_url') || lanUrl();
+
+const SEC_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy':
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'",
+};
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { ...SEC_HEADERS, ...headers });
+  res.end(body);
+}
+const json = (res, status, obj) =>
+  send(res, status, JSON.stringify(obj), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+
+function cookies(req) {
+  const o = {};
+  for (const part of (req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) o[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+  }
+  return o;
+}
+function setCookie(req, res, name, val, { maxAge, sameSite = 'Lax' }) {
+  const secure = req.socket.encrypted || (TRUST_PROXY && req.headers['x-forwarded-proto'] === 'https');
+  res.setHeader('Set-Cookie',
+    `${name}=${val}; Path=/; HttpOnly; SameSite=${sameSite}; Max-Age=${maxAge}${secure ? '; Secure' : ''}`);
+}
+function clientIp(req) {
+  return (TRUST_PROXY && req.headers['x-forwarded-for']?.split(',')[0].trim()) || req.socket.remoteAddress || '?';
+}
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    if (Number(req.headers['content-length']) > limit) { req.resume(); return reject(new HttpError(413, 'Archivo demasiado grande.')); }
+    const chunks = [];
+    let size = 0, over = false;
+    req.on('data', (c) => { size += c.length; if (size > limit) over = true; else chunks.push(c); });
+    req.on('end', () => (over ? reject(new HttpError(413, 'Archivo demasiado grande.')) : resolve(Buffer.concat(chunks))));
+    req.on('error', reject);
+  });
+}
+async function readJson(req) {
+  const buf = await readBody(req, 100 * 1024);
+  if (!buf.length) return {};
+  if (!String(req.headers['content-type'] || '').startsWith('application/json'))
+    throw new HttpError(415, 'Content-Type debe ser application/json.');
+  try { return JSON.parse(buf.toString('utf8')) || {}; } catch { throw new HttpError(400, 'JSON no válido.'); }
+}
+const int = (v, what = 'id') => {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, `${what} no válido.`);
+  return n;
+};
+function identify(req, res) {
+  const c = cookies(req).tid, h = req.headers['x-voter'];
+  const id = ID_RE.test(c || '') ? c : ID_RE.test(h || '') ? h : crypto.randomBytes(18).toString('base64url');
+  if (c !== id) setCookie(req, res, 'tid', id, { maxAge: 365 * 24 * 3600 });
+  return id;
+}
+
+// ---------- Login admin con límite de intentos ----------
+const attempts = new Map();
+function loginAllowed(ip) {
+  const a = attempts.get(ip);
+  return !a || a.reset < Date.now() || a.n < 8;
+}
+function loginFailed(ip) {
+  const a = attempts.get(ip);
+  if (!a || a.reset < Date.now()) attempts.set(ip, { n: 1, reset: Date.now() + 5 * 60 * 1000 });
+  else a.n++;
+}
+
+// ---------- Rutas ----------
+const routes = [];
+const route = (method, pattern, handler, admin = false) => {
+  const keys = [];
+  const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => (keys.push(k), '(\\d+)')) + '$');
+  routes.push({ method, re, keys, handler, admin });
+};
+
+route('GET', '/api/state', (req, res) => {
+  const id = identify(req, res);
+  json(res, 200, { ...store.publicState(id), voterId: id });
+});
+route('POST', '/api/vote', async (req, res) => {
+  const id = identify(req, res);
+  const b = await readJson(req);
+  json(res, 200, store.castVote(id, int(b.categoryId, 'Categoría'), int(b.nomineeId, 'Nominado')));
+});
+route('GET', '/api/events', (req, res) => {
+  if (clients.size >= 1000) return json(res, 503, { error: 'Demasiadas conexiones.' });
+  req.socket.setKeepAlive(true);
+  req.socket.setNoDelay(true);
+  res.writeHead(200, {
+    ...SEC_HEADERS, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive', 'X-Accel-Buffering': 'no',
+  });
+  res.write(`retry: 2000\nevent: v\ndata: ${store.version()}\n\n`);
+  clients.add(res);
+  req.on('close', () => clients.delete(res));
+});
+
+// Admin
+route('POST', '/api/admin/login', async (req, res) => {
+  const ip = clientIp(req);
+  if (!loginAllowed(ip)) throw new HttpError(429, 'Demasiados intentos. Espera unos minutos.');
+  const b = await readJson(req);
+  if (typeof b.password !== 'string' || !safeEq(b.password, ADMIN.pw)) {
+    loginFailed(ip);
+    throw new HttpError(401, 'Contraseña incorrecta.');
+  }
+  attempts.delete(ip);
+  setCookie(req, res, 'adm', store.createSession(), { maxAge: 7 * 24 * 3600, sameSite: 'Strict' });
+  json(res, 200, { ok: true });
+});
+route('POST', '/api/admin/logout', (req, res) => {
+  store.deleteSession(cookies(req).adm);
+  setCookie(req, res, 'adm', '', { maxAge: 0, sameSite: 'Strict' });
+  json(res, 200, { ok: true });
+});
+route('GET', '/api/admin/overview', (req, res) =>
+  json(res, 200, { ...store.overview(), publicUrl: publicUrl(), connected: clients.size }), true);
+route('POST', '/api/admin/gala', async (req, res) => {
+  const b = await readJson(req);
+  store.setGala({ status: b.status, allowChange: b.allowChange === undefined ? undefined : !!b.allowChange });
+  json(res, 200, { ok: true });
+}, true);
+route('POST', '/api/admin/settings', async (req, res) => {
+  const b = await readJson(req);
+  if (b.publicUrl !== undefined) store.setPublicUrl(b.publicUrl);
+  json(res, 200, { ok: true });
+}, true);
+route('GET', '/api/admin/qr.svg', async (req, res) => {
+  const svg = await QRCode.toString(publicUrl() + '/', { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+  send(res, 200, svg, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' });
+}, true);
+route('POST', '/api/admin/categories', async (req, res) =>
+  json(res, 200, { id: store.createCategory(await readJson(req)) }), true);
+route('POST', '/api/admin/categories/reorder', async (req, res) => {
+  store.reorderCategories((await readJson(req)).ids);
+  json(res, 200, { ok: true });
+}, true);
+route('PUT', '/api/admin/categories/:id', async (req, res, p) => {
+  store.updateCategory(p.id, await readJson(req));
+  json(res, 200, { ok: true });
+}, true);
+route('DELETE', '/api/admin/categories/:id', (req, res, p) => {
+  store.deleteCategory(p.id);
+  json(res, 200, { ok: true });
+}, true);
+route('POST', '/api/admin/categories/:id/nominees', async (req, res, p) =>
+  json(res, 200, { id: store.createNominee(p.id, await readJson(req)) }), true);
+route('POST', '/api/admin/categories/:id/nominees/reorder', async (req, res, p) => {
+  store.reorderNominees(p.id, (await readJson(req)).ids);
+  json(res, 200, { ok: true });
+}, true);
+route('PUT', '/api/admin/nominees/:id', async (req, res, p) => {
+  store.updateNominee(p.id, await readJson(req));
+  json(res, 200, { ok: true });
+}, true);
+route('DELETE', '/api/admin/nominees/:id', (req, res, p) => {
+  store.deleteNominee(p.id);
+  json(res, 200, { ok: true });
+}, true);
+route('DELETE', '/api/admin/nominees/:id/photo', (req, res, p) => {
+  store.removePhoto(p.id);
+  json(res, 200, { ok: true });
+}, true);
+route('POST', '/api/admin/nominees/:id/photo', async (req, res, p) => {
+  const buf = await readBody(req, 6 * 1024 * 1024);
+  let ext = null;
+  if (buf.length > 12 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) ext = 'jpg';
+  else if (buf.length > 12 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ext = 'png';
+  else if (buf.length > 12 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') ext = 'webp';
+  if (!ext) throw new HttpError(415, 'Formato no válido (usa JPG, PNG o WebP).');
+  json(res, 200, { photo: store.setPhoto(p.id, buf, ext) });
+}, true);
+route('POST', '/api/admin/reset', async (req, res) => {
+  const b = await readJson(req);
+  if (b.confirm !== 'REINICIAR') throw new HttpError(400, 'Falta la confirmación.');
+  json(res, 200, { deleted: store.resetVotes(b.categoryId == null ? null : int(b.categoryId, 'Categoría')) });
+}, true);
+route('POST', '/api/admin/backup', (req, res) => json(res, 200, { file: store.backup('manual') }), true);
+route('GET', '/api/admin/export', (req, res) =>
+  send(res, 200, JSON.stringify(store.exportAll(), null, 2), {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Disposition': 'attachment; filename="tarraco-awards-resultados.json"',
+    'Cache-Control': 'no-store',
+  }), true);
+
+// ---------- Estáticos ----------
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+};
+async function serveStatic(req, res, pathname) {
+  let root = PUBLIC_DIR, rel = pathname, cache = 'no-cache';
+  if (pathname === '/') rel = '/index.html';
+  else if (pathname === '/admin') rel = '/admin.html';
+  else if (pathname.startsWith('/uploads/')) { root = path.join(DATA_DIR, 'uploads'); rel = pathname.slice(8); cache = 'public, max-age=31536000, immutable'; }
+  let decoded;
+  try { decoded = decodeURIComponent(rel); } catch { return send(res, 400, 'Bad request'); }
+  const file = path.normalize(path.join(root, decoded));
+  if (!file.startsWith(root + path.sep) || !MIME[path.extname(file)]) return send(res, 404, 'No encontrado');
+  try {
+    const data = await fs.promises.readFile(file);
+    send(res, 200, data, { 'Content-Type': MIME[path.extname(file)], 'Cache-Control': cache });
+  } catch { send(res, 404, 'No encontrado'); }
+}
+
+// ---------- Servidor ----------
+const server = http.createServer(async (req, res) => {
+  try {
+    const { pathname } = new URL(req.url, 'http://x');
+    if (!pathname.startsWith('/api/')) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Método no permitido');
+      return await serveStatic(req, res, pathname);
+    }
+    const r = routes.find((x) => x.method === req.method && x.re.test(pathname));
+    if (!r) return json(res, 404, { error: 'No encontrado.' });
+    if (req.method !== 'GET') { // anti-CSRF: el origen debe ser el propio host
+      const o = req.headers.origin;
+      if (o && new URL(o).host !== req.headers.host) throw new HttpError(403, 'Origen no permitido.');
+    }
+    if (r.admin && !store.validSession(cookies(req).adm)) throw new HttpError(401, 'No autorizado.', 'unauthorized');
+    const m = r.re.exec(pathname);
+    const params = {};
+    r.keys.forEach((k, i) => (params[k] = Number(m[i + 1])));
+    await r.handler(req, res, params);
+  } catch (e) {
+    if (res.headersSent) return res.end();
+    if (e instanceof HttpError) return json(res, e.status, { error: e.message, code: e.code });
+    console.error(new Date().toISOString(), 'ERROR', e);
+    json(res, 500, { error: 'Error interno del servidor.' });
+  }
+});
+server.keepAliveTimeout = 65000;
+server.on('clientError', (err, socket) => socket.destroy());
+
+process.on('uncaughtException', (e) => console.error('uncaughtException', e));
+process.on('unhandledRejection', (e) => console.error('unhandledRejection', e));
+function shutdown() {
+  console.log('Cerrando…');
+  for (const res of clients) { try { res.end(); } catch {} }
+  server.close(() => { store.close(); process.exit(0); });
+  setTimeout(() => { store.close(); process.exit(0); }, 3000).unref();
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log('\n🏆  TARRACO AWARDS en marcha');
+  console.log(`    Participantes : ${publicUrl()}/`);
+  console.log(`    Administración: http://localhost:${PORT}/admin`);
+  console.log(`    Contraseña    : ${ADMIN.pw}   (origen: ${ADMIN.src})`);
+  console.log(`    Datos         : ${DATA_DIR}\n`);
+});
