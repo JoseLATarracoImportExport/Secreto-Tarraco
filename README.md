@@ -34,7 +34,7 @@ Datos de ejemplo opcionales: `npm run seed`. Pruebas: `npm test`.
 - **Categorías y nominados**: crear/editar/ordenar/ocultar, hasta 4 nominados, foto por nominado (se reduce a 800 px en el navegador).
 - **Resultados**: en vivo con barras. **Herramientas**: copia manual, exportar JSON, reiniciar votos (pide escribir `REINICIAR`).
 - Copias automáticas en `data/backups/` al cambiar de estado y antes de cualquier borrado.
-- Diseño: paleta, tipografía y motivos en `DESIGN.md`. El logo es `public/logo.jpg` (se recorta en círculo por CSS). Para ver Gill Sans en todos los móviles, añade `public/fonts/GillSans-Regular.woff2` y `GillSans-Light.woff2`.
+- Diseño: paleta, tipografía y motivos en `DESIGN.md`. El logo es `public/logo.jpg` (se recorta en círculo por CSS). Gill Sans (Regular y Light) va incluida en `public/fonts/`.
 - Skills de diseño del proyecto (antislop) en `.claude/skills/`.
 
 ## Cómo está resuelta la fiabilidad
