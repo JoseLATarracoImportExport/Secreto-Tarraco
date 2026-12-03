@@ -26,6 +26,12 @@ Texto blanco sobre turquesa solo en negrita ≥ 19 px (botones).
 - **Resultados**: tarjetas blancas con texto gris de marca `#4a4f54` y teal oscuro sobre la aurora; la líder se invierte a degradado teal con destello. Cifras Light grandes que cuentan hacia arriba al llegar votos.
 - **Móvil primero**: solo `transform` y `opacity` animados, 2 masas de luz + 2 haces + 16 destellos, sin `backdrop-filter`. Todo se apaga con `prefers-reduced-motion`. Verificado sin desborde horizontal a 320, 360 y 390 px.
 
+## Votación por rondas (móvil: todo en una pantalla)
+La pantalla de votar reparte el alto con cabecera + cuadrícula de nominados (2 en columna, 3 con uno ancho arriba, 4 en 2x2) + botón, sin scroll desde 320x568. El voto enviado, la votación cerrada y el resultado de ronda también caben en una pantalla.
+- **Momento del ganador**: foto grande con corona, haces de luz giratorios, nombre con brillo metálico, destello y tres ráfagas de confeti (vibración en el móvil). Un solo ganador; con empate salen todos. Los demás nominados quedan en filas compactas debajo.
+- **Cuenta atrás**: número Light grande + barra; en los últimos 5 s el número pulsa.
+- **/pantalla** (proyector): mismo lenguaje, escalado en vmin; QR y conectados en la sala, tarjetas y cuenta atrás en ronda, ganador a la izquierda y resto a la derecha.
+
 ## Panel de administración: plantilla Tarraco ERP
 El panel `/admin` es una herramienta interna y usa los tokens de la guía de estilo del ERP (`--pc-*`, fichero `Styleguide · Tarraco ERP_files/shell_VaTw.css`): acento `#0f7e8c` (4,8:1 sobre blanco, apto para texto), acento oscuro `#0a5562`, fondo `#f6f8fa`, bordes `#dde3e8`, texto `#14202b`, radio 8 px, sombra de tarjeta suave e Inter con fallback del sistema (sin cargar fuentes de internet). Los tokens están al principio de `public/admin.css` (`body.admin`). La web de participantes mantiene la identidad de marca de arriba.
 

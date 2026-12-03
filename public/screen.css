@@ -1,0 +1,89 @@
+/* Pantalla grande (proyector): todo escala con vmin/vh para que se lea desde el fondo de la sala. */
+html.scr{font-size:2.3vmin}
+html.scr,body.scr{overflow:hidden;height:100%}
+body.scr{font-size:1rem}
+.scr .sc{height:100vh;height:100dvh;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:4vmin 5vw;gap:2vmin}
+.scr p{color:#e8f2f5}
+.scr .kicker{font-size:1.1rem;letter-spacing:.24em}
+.scr h1.metal{font-size:clamp(3rem,9vmin,8rem);line-height:1.04}
+
+/* Espera y sala */
+.scr .emblem{width:12vmin;height:12vmin;margin:0 auto 2vmin}
+.scr .welcome h1.metal{font-size:clamp(4rem,15vmin,13rem);letter-spacing:.06em}
+.scr .lead{font-size:1.9rem;color:#fff}
+.scr .lobby{flex-direction:row;gap:7vw}
+.scr .lobby .left,.scr .lobby .right{display:flex;flex-direction:column;align-items:center;gap:1.4vmin;flex:1;min-width:0}
+.scr .lobby h1.metal{font-size:clamp(3rem,10vmin,9rem)}
+.scr .qrbox{background:#fff;border-radius:2.4vmin;padding:2vmin;box-shadow:0 0 60px 10px rgba(126,211,220,.5)}
+.scr .qrbox img{display:block;width:min(40vmin,32vw);height:auto}
+.scr .url{font-size:1.15rem;color:#fff;word-break:break-all;letter-spacing:.02em}
+.scr .count{font-weight:300;font-size:clamp(6rem,28vmin,22rem);line-height:1;color:#fff;font-variant-numeric:tabular-nums;text-shadow:0 0 60px rgba(126,211,220,.8)}
+.scr .count-l{font-size:2rem;color:#fff}
+@media (max-aspect-ratio:1/1){.scr .lobby{flex-direction:column}}
+
+/* Ronda */
+.scr .round{justify-content:flex-start;gap:1.6vmin}
+.scr .round header{flex:none}
+.scr .round header p.desc{font-size:1.4rem;margin-top:.4vmin}
+.scr .stage{flex:1;min-height:0;width:100%;display:flex;justify-content:center;align-items:stretch;padding:1vmin 0}
+.scr .cards{display:flex;gap:2.4vmin;justify-content:center;height:100%;max-width:100%}
+.scr .card2{position:relative;height:100%;aspect-ratio:4/5;min-width:0;border-radius:2vmin;overflow:hidden;background:var(--teal-dark);box-shadow:var(--shadow)}
+.scr .card2 .pic{position:absolute;inset:0;display:block}
+.scr .card2 .pic img{width:100%;height:100%;object-fit:cover;display:block}
+.scr .card2 .nm{position:absolute;left:0;right:0;bottom:0;padding:7vmin 1.6vmin 1.8vmin;font-size:1.7rem;line-height:1.1;text-align:left;color:#fff;background:linear-gradient(0deg,rgba(10,24,36,.95) 14%,transparent)}
+.scr .ini{font-size:7rem}
+.scr .enter .card2{animation:up .6s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i) * 120ms + 150ms)}
+.scr .foot{flex:none;width:100%;max-width:90vw;display:flex;align-items:center;gap:4vw;justify-content:center}
+.scr .timer{flex:0 0 auto;max-width:none;gap:1.6vmin}
+.scr .timer .tn{font-size:clamp(4rem,12vmin,10rem);min-width:1.6ch}
+.scr .timer .tbar{width:22vw;height:1.2vmin}
+.scr .vp{flex:1;max-width:46vw;text-align:left}
+.scr .vp p{font-size:1.6rem;color:#fff;margin-bottom:.8vmin}
+.scr .vp b{font-weight:300;font-size:2.6rem;font-variant-numeric:tabular-nums}
+.scr .vp .tbar{height:1.4vmin}
+.scr .vp .tbar i{transition:transform .6s ease}
+
+/* Cerrada */
+.scr .locked .trophy-wrap{width:16vmin;height:16vmin}
+.scr .locked h1.metal{font-size:clamp(4rem,14vmin,12rem)}
+.scr .locked .lead{font-size:2.4rem}
+
+/* Resultado */
+.scr .reveal{flex-direction:row;gap:5vw;justify-content:center;align-items:center;text-align:left;position:relative}
+.scr .reveal .hero-win{flex:0 1 52%;display:flex;flex-direction:column;align-items:center;text-align:center}
+.scr .reveal .hero-win .rays{width:120vmin;height:120vmin;margin:-60vmin 0 0 -60vmin;top:50%}
+.scr .reveal .win-kicker{font-size:1.5rem}
+.scr .reveal .win-pics{margin:5vmin 0 2vmin;gap:3vmin}
+.scr .reveal .wp{width:min(26vmin,20vw)}
+.scr .reveal .tie .wp{width:min(22vmin,17vw)}
+.scr .reveal .wp .crown svg{width:9vmin;height:auto}
+.scr .reveal .wp .crown{top:-7vmin}
+.scr .reveal .win-name{font-size:clamp(3rem,9vmin,8rem);margin:3vmin 0 1vmin}
+.scr .reveal .win-stat{font-size:1.9rem}
+.scr .reveal .win-stat b{font-size:3.4rem}
+.scr .reveal .side{flex:1 1 40%;min-width:0;display:flex;flex-direction:column;gap:1.6vmin}
+.scr .reveal .side h2{font-weight:300;font-size:2.6rem;color:#fff;line-height:1.1;margin-bottom:1vmin}
+.scr .reveal .side .kicker{margin-bottom:.6vmin}
+.scr .res{display:grid;gap:1.4vmin}
+.scr .res li{grid-template-columns:7vmin 1fr auto;gap:2vmin;padding:1.4vmin 2vmin;border-radius:2vmin}
+.scr .res .rpic{width:7vmin;height:7vmin;border-radius:1.4vmin}
+.scr .res .rn{font-size:1.5rem}
+.scr .res .pct{font-size:1.2rem}
+.scr .res .big{font-size:3.6rem;min-width:1.6ch}
+.scr .res .bar{height:1.2vmin;margin-top:.8vmin}
+.scr .reveal .none{font-size:2.6rem}
+.scr .total{font-size:1.3rem;text-align:left;padding-top:.8vmin}
+.scr .reveal.solo{flex-direction:column;text-align:center}
+
+/* Final */
+.scr .fin{justify-content:flex-start;gap:2vmin}
+.scr .fin h1.metal{font-size:clamp(3rem,10vmin,9rem)}
+.scr .fin .trophy-wrap{width:11vmin;height:11vmin;margin:0 auto}
+.scr .wins{width:100%;max-width:94vw;display:grid;grid-template-columns:repeat(auto-fit,minmax(30vw,1fr));gap:1.6vmin;margin-top:1vmin;text-align:left}
+.scr .wins li{grid-template-columns:9vmin 1fr;gap:2vmin;padding:1.4vmin 2vmin;border-radius:2vmin}
+.scr .wins .rpic{width:9vmin;height:9vmin;border-radius:1.6vmin}
+.scr .wins .wk{font-size:1rem}
+.scr .wins b{font-size:1.9rem}
+.scr .wins .ini{font-size:3rem}
+
+@media (prefers-reduced-motion:reduce){.scr .enter .card2{animation:none}}

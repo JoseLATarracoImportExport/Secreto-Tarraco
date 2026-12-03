@@ -16,7 +16,7 @@ let proc;
 function startServer() {
   return new Promise((resolve, reject) => {
     proc = spawn(process.execPath, ['server.js'], {
-      cwd: ROOT, env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, ADMIN_PASSWORD: PW, PUBLIC_URL: 'http://example.test' },
+      cwd: ROOT, env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, ADMIN_PASSWORD: PW, PUBLIC_URL: 'http://example.test', PRESENCE_GRACE_MS: '1000' },
     });
     let out = '';
     proc.stdout.on('data', (d) => { out += d; if (out.includes('en marcha')) resolve(); });
@@ -26,6 +26,7 @@ function startServer() {
   });
 }
 const killServer = () => new Promise((r) => { proc.removeAllListeners('exit'); proc.once('exit', r); proc.kill(); });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const rid = () => crypto.randomBytes(18).toString('base64url');
 async function call(method, url, { body, voter, cookie, headers = {}, raw } = {}) {
@@ -41,6 +42,10 @@ async function call(method, url, { body, voter, cookie, headers = {}, raw } = {}
 }
 let adminCookie = '';
 const admin = (method, url, body, extra = {}) => call(method, url, { body, cookie: adminCookie, ...extra });
+const gala = (body) => admin('POST', '/api/admin/gala', body);
+const state = (voter) => call('GET', '/api/state', { voter }).then((r) => r.data);
+const overview = () => admin('GET', '/api/admin/overview').then((r) => r.data);
+const vote = (voter, categoryId, nomineeId) => call('POST', '/api/vote', { voter, body: { categoryId, nomineeId } });
 
 let pass = 0, fail = 0;
 async function t(name, fn) {
@@ -57,17 +62,18 @@ try {
   const cats = []; // {id, noms:[ids]}
 
   console.log('\n— Participantes: bienvenida y bloqueo con la gala desactivada');
-  await t('estado "off" no revela categorías', async () => {
-    const r = await call('GET', '/api/state', { voter: rid() });
-    eq(r.data.status, 'off'); ok(!r.data.categories, 'no debe haber categorías');
+  await t('estado "off" no revela categorías ni rondas', async () => {
+    const s = await state(rid());
+    eq(s.phase, 'off'); ok(!s.round && !s.categories, 'no debe haber datos');
   });
-  await t('la home (QR) sirve la página', async () => {
+  await t('la home (QR) y la pantalla grande sirven página', async () => {
     const r = await call('GET', '/'); eq(r.status, 200); ok(String(r.data).includes('Tarraco Awards'));
+    eq((await call('GET', '/pantalla')).status, 200);
   });
 
   console.log('\n— Seguridad: admin');
   await t('panel y API admin sin sesión → 401', async () => {
-    for (const [m, u] of [['GET', '/api/admin/overview'], ['POST', '/api/admin/gala'], ['POST', '/api/admin/reset'], ['POST', '/api/admin/categories'], ['GET', '/api/admin/export'], ['GET', '/api/admin/qr.svg']])
+    for (const [m, u] of [['GET', '/api/admin/overview'], ['POST', '/api/admin/gala'], ['POST', '/api/admin/reset'], ['POST', '/api/admin/categories'], ['GET', '/api/admin/export'], ['GET', '/api/admin/qr.svg'], ['POST', '/api/admin/people'], ['DELETE', '/api/admin/people/1']])
       eq((await call(m, u, { body: m === 'POST' ? {} : undefined })).status, 401, m + ' ' + u);
   });
   await t('cookie admin falsa → 401', async () => eq((await call('GET', '/api/admin/overview', { cookie: 'adm=falsa' })).status, 401));
@@ -79,11 +85,11 @@ try {
     adminCookie = sc.split(';')[0];
   });
   await t('CSRF: origen distinto → 403', async () => {
-    const r = await call('POST', '/api/admin/gala', { cookie: adminCookie, body: { status: 'open' }, headers: { origin: 'http://evil.test' } });
+    const r = await call('POST', '/api/admin/gala', { cookie: adminCookie, body: { action: 'lobby' }, headers: { origin: 'http://evil.test' } });
     eq(r.status, 403);
   });
   await t('POST sin application/json → 415', async () => {
-    const r = await call('POST', '/api/admin/gala', { cookie: adminCookie, raw: '{"status":"open"}', headers: { 'content-type': 'text/plain' } });
+    const r = await call('POST', '/api/admin/gala', { cookie: adminCookie, raw: '{"action":"lobby"}', headers: { 'content-type': 'text/plain' } });
     eq(r.status, 415);
   });
   await t('límite de intentos de login (429)', async () => {
@@ -96,8 +102,8 @@ try {
   });
 
   console.log('\n— Admin: categorías y nominados');
-  await t('crear 3 categorías con nominados', async () => {
-    const data = [['Más puntual', ['Ana', 'Beto', 'Carla']], ['Rey del café', ['Dani', 'Eva', 'Fran', 'Gus']], ['Mejor sonrisa', ['Hugo', 'Iris']]];
+  await t('crear 4 categorías (3, 4, 2 y 1 nominados)', async () => {
+    const data = [['Más puntual', ['Ana', 'Beto', 'Carla']], ['Rey del café', ['Dani', 'Eva', 'Fran', 'Gus']], ['Mejor sonrisa', ['Hugo', 'Iris']], ['Solitaria', ['Solo']]];
     for (const [name, noms] of data) {
       const c = await admin('POST', '/api/admin/categories', { name, description: 'desc ' + name });
       eq(c.status, 200);
@@ -107,8 +113,7 @@ try {
     }
   });
   await t('máximo 4 nominados (validación servidor)', async () => {
-    const r = await admin('POST', `/api/admin/categories/${cats[1].id}/nominees`, { name: 'Quinto' });
-    eq(r.status, 409);
+    eq((await admin('POST', `/api/admin/categories/${cats[1].id}/nominees`, { name: 'Quinto' })).status, 409);
   });
   await t('editar categoría/nominado y reordenar', async () => {
     eq((await admin('PUT', `/api/admin/categories/${cats[2].id}`, { description: 'nueva frase' })).status, 200);
@@ -129,210 +134,345 @@ try {
     const r2 = await call('GET', '/..%2fserver.js'); ok(r2.status === 404 || r2.status === 400);
   });
 
-  console.log('\n— Votar con la gala desactivada');
-  await t('POST /api/vote directo con gala "off" → 403', async () => {
-    const r = await call('POST', '/api/vote', { voter: rid(), body: { categoryId: cats[0].id, nomineeId: cats[0].noms[0] } });
-    eq(r.status, 403); eq(r.data.code, 'inactive');
+  console.log('\n— Biblioteca de personas (nombre + foto reutilizable)');
+  let person;
+  await t('crear persona, subir foto y listarla en el panel', async () => {
+    const p = await admin('POST', '/api/admin/people', { name: 'Marta Ruiz' });
+    eq(p.status, 200); person = p.data.id;
+    const ph = await admin('POST', `/api/admin/people/${person}/photo`, undefined, { raw: PNG, headers: { 'content-type': 'image/png' } });
+    eq(ph.status, 200);
+    const o = await overview();
+    const x = o.people.find((q) => q.id === person);
+    eq(x.name, 'Marta Ruiz'); ok(/^\/uploads\//.test(x.photo), 'foto de persona');
+    eq((await admin('POST', '/api/admin/people', { name: '  ' })).status, 400);
+    eq((await admin('POST', `/api/admin/people/${person}/photo`, undefined, { raw: Buffer.from('nope nope nope nope'), headers: { 'content-type': 'image/png' } })).status, 415);
+  });
+  let usedIn;
+  await t('añadir la persona a dos categorías reutiliza nombre y foto', async () => {
+    const a = await admin('POST', `/api/admin/categories/${cats[2].id}/nominees`, { personId: person });
+    eq(a.status, 200);
+    usedIn = a.data.id;
+    const o = await overview();
+    const n = o.categories.find((c) => c.id === cats[2].id).nominees.find((q) => q.id === usedIn);
+    eq(n.name, 'Marta Ruiz'); ok(n.photo, 'foto copiada');
+    eq((await admin('POST', `/api/admin/categories/${cats[3].id}/nominees`, { personId: 99999 })).status, 404);
+  });
+  await t('borrar el nominado no borra la foto de la persona; borrar la persona deja el nominado intacto', async () => {
+    const o0 = await overview();
+    const photo = o0.people.find((q) => q.id === person).photo;
+    eq((await admin('DELETE', `/api/admin/nominees/${usedIn}`)).status, 200);
+    eq((await call('GET', photo)).status, 200, 'la foto de la persona sigue');
+    const again = await admin('POST', `/api/admin/categories/${cats[3].id}/nominees`, { personId: person });
+    eq(again.status, 200);
+    eq((await admin('DELETE', `/api/admin/people/${person}`)).status, 200);
+    eq((await call('GET', photo)).status, 200, 'la foto sigue porque la usa un nominado');
+    eq((await admin('DELETE', `/api/admin/nominees/${again.data.id}`)).status, 200);
+    eq((await call('GET', photo)).status, 404, 'sin referencias, la foto se borra');
+  });
+  await t('guardar un nominado existente en la biblioteca', async () => {
+    const r = await admin('POST', `/api/admin/nominees/${cats[0].noms[0]}/save-person`, {});
+    eq(r.status, 200);
+    eq((await admin('POST', `/api/admin/nominees/${cats[0].noms[0]}/save-person`, {})).data.id, r.data.id, 'sin duplicar');
+    const p = (await overview()).people.find((q) => q.id === r.data.id);
+    eq(p.name, 'Ana'); ok(p.photo);
+    eq((await admin('DELETE', `/api/admin/people/${r.data.id}`)).status, 200);
   });
 
-  console.log('\n— Activación en tiempo real (SSE)');
+  console.log('\n— Votar fuera de ronda');
+  await t('gala "off" y sala de espera: POST /api/vote → 403 inactive', async () => {
+    let r = await vote(rid(), cats[0].id, cats[0].noms[0]);
+    eq(r.status, 403); eq(r.data.code, 'inactive');
+    eq((await gala({ action: 'lobby' })).status, 200);
+    r = await vote(rid(), cats[0].id, cats[0].noms[0]);
+    eq(r.status, 403); eq(r.data.code, 'inactive');
+  });
+  await t('acciones inválidas o fuera de orden se rechazan', async () => {
+    eq((await gala({ action: 'hack' })).status, 400);
+    eq((await gala({ action: 'lock' })).status, 409, 'lock sin ronda');
+    eq((await gala({ action: 'reveal' })).status, 409, 'reveal sin ronda');
+    eq((await gala({ action: 'start', categoryId: cats[3].id })).status, 409, 'categoría con 1 nominado');
+    eq((await gala({ action: 'start', categoryId: 99999 })).status, 409);
+    eq((await gala({ action: 'start', seconds: 3 })).status, 400, 'tiempo mínimo');
+    eq((await gala({ roundSeconds: 9999 })).status, 400);
+    eq((await call('POST', '/api/admin/gala', { cookie: adminCookie, body: { action: 'start', categoryId: 'x' } })).status, 400);
+    eq((await state(rid())).phase, 'lobby');
+  });
+
+  console.log('\n— Presencia anónima (quién ha entrado)');
   const sseGot = [];
-  const sseCtl = new AbortController();
+  const hostCtl = new AbortController();
   (async () => {
-    const r = await fetch(BASE + '/api/events', { signal: sseCtl.signal });
+    const r = await fetch(BASE + '/api/events?host=1', { signal: hostCtl.signal });
     const dec = new TextDecoder();
     for await (const chunk of r.body) sseGot.push(dec.decode(chunk));
   })().catch(() => {});
-  await new Promise((r) => setTimeout(r, 300));
-  await t('al activar, el cliente SSE recibe el aviso sin recargar', async () => {
-    const before = sseGot.join('').split('event: v').length;
-    eq((await admin('POST', '/api/admin/gala', { status: 'open' })).status, 200);
-    await new Promise((r) => setTimeout(r, 500));
-    ok(sseGot.join('').split('event: v').length > before, 'sin evento');
-    const s = (await call('GET', '/api/state', { voter: rid() })).data;
-    eq(s.status, 'open'); eq(s.categories.length, 3);
+  const phones = [];
+  await t('el contador cuenta móviles con stream abierto, no a admin/pantalla, y no duplica por pestañas', async () => {
+    const base = (await state(rid())).present; // este sondeo cuenta 1 un momento
+    const ids = Array.from({ length: 5 }, rid);
+    for (const id of ids) {
+      const ctl = new AbortController();
+      phones.push(ctl);
+      fetch(BASE + '/api/events', { signal: ctl.signal, headers: { 'x-voter': id } }).then(async (r) => { for await (const _ of r.body) {} }).catch(() => {});
+    }
+    // segunda pestaña del mismo móvil
+    const dup = new AbortController(); phones.push(dup);
+    fetch(BASE + '/api/events', { signal: dup.signal, headers: { 'x-voter': ids[0] } }).then(async (r) => { for await (const _ of r.body) {} }).catch(() => {});
+    await sleep(500);
+    const s = await state(ids[0]);
+    ok(s.present >= base + 5 - 1 && s.present <= base + 5, `present ${s.present}, base ${base}`);
+    eq(s.rounds, 3, 'rondas jugables (la de 1 nominado no cuenta)');
+    ok(!s.round, 'sala de espera sin datos de ronda');
   });
-  await t('antes de votar no se ven resultados', async () => {
-    const s = (await call('GET', '/api/state', { voter: rid() })).data;
-    ok(s.categories.every((c) => !c.results && c.nominees.every((n) => n.votes === undefined)));
+  await t('cuando un móvil se va, el contador baja pasado el margen', async () => {
+    ok((await state(rid())).present >= 5);
+    phones[0].abort(); phones[5].abort(); // mismo móvil, ambas pestañas
+    await sleep(1400);
+    const after = (await state(rid())).present; // 4 móviles + este sondeo
+    ok(after >= 4 && after <= 5, 'present ' + after);
   });
 
-  console.log('\n— Votación y reglas');
+  console.log('\n— Ronda 1: votar, ocultar, cerrar y revelar');
   const v1 = rid();
-  await t('voto correcto + resultados visibles tras votar', async () => {
-    const r = await call('POST', '/api/vote', { voter: v1, body: { categoryId: cats[0].id, nomineeId: cats[0].noms[1] } });
+  await t('lanzar ronda avisa por SSE y los móviles ven solo nominados (sin conteos)', async () => {
+    const before = sseGot.join('').split('event: v').length;
+    const r = await gala({ action: 'start', seconds: 0 }); // siguiente por orden = categoría 0, sin límite de tiempo
     eq(r.status, 200);
-    const s = (await call('GET', '/api/state', { voter: v1 })).data;
-    const c = s.categories.find((x) => x.id === cats[0].id);
-    eq(c.voted, cats[0].noms[1]); eq(c.total, 1); eq(c.nominees.find((n) => n.id === cats[0].noms[1]).pct, 100);
-    ok(!s.categories.find((x) => x.id === cats[1].id).results, 'otras categorías siguen ocultas');
+    await sleep(500);
+    ok(sseGot.join('').split('event: v').length > before, 'sin evento SSE');
+    const s = await state(v1);
+    eq(s.phase, 'round'); eq(s.round.category.id, cats[0].id); eq(s.round.index, 1); eq(s.round.total, 3);
+    eq(s.round.endsAt, 0); eq(s.round.nominees.length, 3);
+    ok(s.round.nominees.every((n) => n.votes === undefined && n.pct === undefined), 'conteos ocultos durante la ronda');
+    eq(s.round.voted, null);
   });
-  await t('segundo voto distinto en la misma categoría → 409', async () => {
-    const r = await call('POST', '/api/vote', { voter: v1, body: { categoryId: cats[0].id, nomineeId: cats[0].noms[2] } });
-    eq(r.status, 409);
+  await t('voto correcto; la progresión cuenta votos sin revelar a quién', async () => {
+    eq((await vote(v1, cats[0].id, cats[0].noms[1])).status, 200);
+    const s = await state(v1);
+    eq(s.round.voted, cats[0].noms[1]); eq(s.round.progress.voted, 1);
+    ok(s.round.progress.present >= 1);
+    ok(s.round.nominees.every((n) => n.votes === undefined), 'sigue sin conteos');
   });
-  await t('reintento idéntico es idempotente (no duplica)', async () => {
-    const r = await call('POST', '/api/vote', { voter: v1, body: { categoryId: cats[0].id, nomineeId: cats[0].noms[1] } });
-    eq(r.status, 200); eq(r.data.already, true);
-    const o = (await admin('GET', '/api/admin/overview')).data;
-    eq(o.categories[0].total, 1);
+  await t('votar en otra categoría que no es la ronda activa → 409 wrong_round', async () => {
+    const r = await vote(rid(), cats[1].id, cats[1].noms[0]);
+    eq(r.status, 409); eq(r.data.code, 'wrong_round');
   });
   await t('nominado de otra categoría / id inválido / categoría inexistente', async () => {
-    eq((await call('POST', '/api/vote', { voter: rid(), body: { categoryId: cats[0].id, nomineeId: cats[1].noms[0] } })).status, 400);
+    eq((await vote(rid(), cats[0].id, cats[1].noms[0])).status, 400);
     eq((await call('POST', '/api/vote', { voter: rid(), body: { categoryId: 'x', nomineeId: 1 } })).status, 400);
-    eq((await call('POST', '/api/vote', { voter: rid(), body: { categoryId: 9999, nomineeId: 1 } })).status, 404);
+    eq((await vote(rid(), 9999, 1)).status, 409);
     eq((await call('POST', '/api/vote', { voter: rid(), body: { categoryId: cats[0].id, nomineeId: '1; DROP TABLE votes' } })).status, 400);
+  });
+  await t('mientras se vota se puede cambiar el voto (por defecto) sin sumar uno más', async () => {
+    eq((await vote(v1, cats[0].id, cats[0].noms[2])).status, 200);
+    eq((await vote(v1, cats[0].id, cats[0].noms[1])).status, 200);
+    const o = await overview();
+    eq(o.categories[0].total, 1); eq((await state(v1)).round.voted, cats[0].noms[1]);
+  });
+  await t('con "cambiar voto" desactivado → 409; reintento idéntico es idempotente', async () => {
+    await gala({ allowChange: false });
+    eq((await vote(v1, cats[0].id, cats[0].noms[2])).status, 409);
+    const r = await vote(v1, cats[0].id, cats[0].noms[1]);
+    eq(r.status, 200); eq(r.data.already, true);
+    await gala({ allowChange: true });
   });
   await t('20 peticiones simultáneas del mismo votante → 1 solo voto', async () => {
     const v = rid();
-    const rs = await Promise.all(cats[1].noms.concat(cats[1].noms, cats[1].noms, cats[1].noms, cats[1].noms)
-      .map((n) => call('POST', '/api/vote', { voter: v, body: { categoryId: cats[1].id, nomineeId: n } })));
-    eq(rs.filter((r) => r.status === 200).length >= 1, true);
-    const o = (await admin('GET', '/api/admin/overview')).data;
-    eq(o.categories[1].total, 1, 'votos en categoría 2');
+    const rs = await Promise.all(Array.from({ length: 20 }, (_, i) => vote(v, cats[0].id, cats[0].noms[i % 3])));
+    ok(rs.filter((r) => r.status === 200).length >= 1, 'ninguno aceptado');
+    eq((await overview()).categories[0].total, 2, 'v1 + v');
   });
-  await t('un participante no puede alterar resultados (endpoints admin cerrados, método/campos extra ignorados)', async () => {
-    const v = rid();
-    eq((await call('PUT', '/api/admin/nominees/1', { voter: v, body: { name: 'hack' } })).status, 401);
-    eq((await call('POST', '/api/vote', { voter: v, body: { categoryId: cats[2].id, nomineeId: cats[2].noms[0], votes: 9999 } })).status, 200);
-    const s = (await call('GET', '/api/state', { voter: v })).data;
-    eq(s.categories.find((c) => c.id === cats[2].id).total, 1);
+  await t('el admin ve los conteos en vivo, el público y la pantalla no', async () => {
+    const o = await overview();
+    ok(o.categories[0].nominees.some((n) => n.votes > 0));
+    eq(o.phase, 'round'); eq(o.roundCat, cats[0].id);
+    const sc = (await call('GET', '/api/screen')).data;
+    eq(sc.phase, 'round'); ok(sc.round.nominees.every((n) => n.votes === undefined), 'pantalla sin conteos');
+    ok(sc.round.voted === null, 'la pantalla no tiene identidad');
+    eq(sc.joinUrl, 'http://example.test/');
   });
-  await t('cookie sola identifica al votante; borrar localStorage (cabecera) no permite doble voto', async () => {
-    const r = await call('GET', '/api/state');
-    const cookie = r.headers.get('set-cookie').split(';')[0];
-    eq((await call('POST', '/api/vote', { cookie, body: { categoryId: cats[2].id, nomineeId: cats[2].noms[0] } })).status, 200);
-    eq((await call('POST', '/api/vote', { cookie, voter: rid(), body: { categoryId: cats[2].id, nomineeId: cats[2].noms[1] } })).status, 409);
+  await t('cerrar votación: nadie vota ni ve resultados todavía', async () => {
+    eq((await gala({ action: 'lock' })).status, 200);
+    const r = await vote(rid(), cats[0].id, cats[0].noms[0]);
+    eq(r.status, 403); eq(r.data.code, 'closed');
+    const s = await state(v1);
+    eq(s.phase, 'locked'); ok(s.round.nominees.every((n) => n.votes === undefined), 'oculto hasta revelar');
   });
-  await t('categoría oculta no admite votos ni se muestra', async () => {
-    eq((await admin('PUT', `/api/admin/categories/${cats[2].id}`, { active: false })).status, 200);
-    eq((await call('POST', '/api/vote', { voter: rid(), body: { categoryId: cats[2].id, nomineeId: cats[2].noms[0] } })).status, 404);
-    eq((await call('GET', '/api/state', { voter: rid() })).data.categories.length, 2);
-    eq((await admin('PUT', `/api/admin/categories/${cats[2].id}`, { active: true })).status, 200);
-  });
-
-  console.log('\n— Carga: 60 participantes simultáneos × 3 categorías + 60 SSE');
-  await t('60 votantes votan en las 3 categorías a la vez sin perder votos', async () => {
-    const base = (await admin('GET', '/api/admin/overview')).data.categories.map((c) => c.total);
-    const sse = [];
-    const ctl = new AbortController();
-    let evs = 0;
-    for (let i = 0; i < 60; i++) fetch(BASE + '/api/events', { signal: ctl.signal }).then(async (r) => { for await (const ch of r.body) if (String(Buffer.from(ch)).includes('event: v')) evs++; }).catch(() => {});
-    await new Promise((r) => setTimeout(r, 400));
-    const voters = Array.from({ length: 60 }, rid);
-    const expected = cats.map(() => new Map());
-    const t0 = Date.now();
-    const results = await Promise.all(voters.flatMap((v) => cats.map((c, ci) => {
-      const n = c.noms[Math.floor(Math.random() * c.noms.length)];
-      expected[ci].set(n, (expected[ci].get(n) || 0) + 1);
-      return call('POST', '/api/vote', { voter: v, body: { categoryId: c.id, nomineeId: n } });
-    })));
-    const dt = Date.now() - t0;
-    eq(results.filter((r) => r.status !== 200).length, 0, 'votos rechazados');
-    const o = (await admin('GET', '/api/admin/overview')).data;
-    cats.forEach((c, ci) => {
-      eq(o.categories[ci].total - base[ci], 60, 'total categoría ' + ci);
-      for (const [nid, cnt] of expected[ci]) {
-        const prev = ci === 0 && nid === cats[0].noms[1] ? 1 : 0;
-        const extra = ci === 1 ? 0 : 0;
-        const got = o.categories[ci].nominees.find((n) => n.id === nid).votes;
-        ok(got >= cnt + prev + extra - 0 || got >= cnt, `nominado ${nid}: ${got} < ${cnt}`);
-      }
-    });
-    await new Promise((r) => setTimeout(r, 600));
-    ok(evs >= 55, `solo ${evs}/60 clientes SSE avisados`);
-    ctl.abort();
-    console.log(`      180 votos en ${dt} ms; ${evs} avisos SSE`);
-  });
-  await t('porcentajes consistentes (suman ~100) y estado de un votante con 3 votos', async () => {
-    const v = rid();
-    for (const c of cats) await call('POST', '/api/vote', { voter: v, body: { categoryId: c.id, nomineeId: c.noms[0] } });
-    const s = (await call('GET', '/api/state', { voter: v })).data;
-    for (const c of s.categories) { const sum = c.nominees.reduce((a, n) => a + n.pct, 0); ok(Math.abs(sum - 100) < 0.5, 'suma ' + sum); ok(c.nominees.reduce((a, n) => a + n.votes, 0) === c.total); }
+  await t('revelar: resultados con porcentajes, ganador y mi voto', async () => {
+    eq((await gala({ action: 'reveal' })).status, 200);
+    const s = await state(v1);
+    eq(s.phase, 'reveal'); eq(s.round.votes, 2);
+    const sum = s.round.nominees.reduce((a, n) => a + n.pct, 0); ok(Math.abs(sum - 100) < 0.5, 'suma ' + sum);
+    ok(s.round.nominees.reduce((a, n) => a + n.votes, 0) === 2);
+    ok(s.round.winners.length >= 1);
+    eq(s.round.voted, cats[0].noms[1]);
+    eq((await vote(rid(), cats[0].id, cats[0].noms[0])).status, 403);
   });
   await t('estado público no filtra identidades de votantes', async () => {
-    const txt = JSON.stringify((await call('GET', '/api/state', { voter: v1 })).data);
-    ok(!/voter|hash|created_at/.test(txt.replace(/voterId/g, '')), 'campos sensibles');
-    ok(!JSON.stringify((await admin('GET', '/api/admin/overview')).data).includes(v1));
+    const txt = JSON.stringify(await state(v1));
+    ok(!/hash|created_at|"voter"/.test(txt.replace(/voterId/g, '')), 'campos sensibles');
+    ok(!JSON.stringify(await overview()).includes(v1));
     ok(!JSON.stringify((await admin('GET', '/api/admin/export')).data).includes(v1));
   });
 
-  console.log('\n— Estabilidad: activar/desactivar varias veces, cerrar');
-  await t('ciclo off/open ×6 mantiene votos y estado correcto', async () => {
-    const before = (await admin('GET', '/api/admin/overview')).data.totalVotes;
-    for (let i = 0; i < 6; i++) {
-      eq((await admin('POST', '/api/admin/gala', { status: 'off' })).status, 200);
-      eq((await call('POST', '/api/vote', { voter: rid(), body: { categoryId: cats[0].id, nomineeId: cats[0].noms[0] } })).status, 403);
-      eq((await call('GET', '/api/state', { voter: v1 })).data.status, 'off');
-      eq((await admin('POST', '/api/admin/gala', { status: 'open' })).status, 200);
-      eq((await call('GET', '/api/state', { voter: v1 })).data.status, 'open');
-    }
-    eq((await admin('GET', '/api/admin/overview')).data.totalVotes, before);
-    eq((await call('GET', '/api/state', { voter: v1 })).data.categories.find((c) => c.id === cats[0].id).voted, cats[0].noms[1], 'recuerda voto');
+  console.log('\n— Siguiente ronda, temporizador y final');
+  await t('"siguiente" lanza la categoría 2 con cuenta atrás de 5 s', async () => {
+    await gala({ roundSeconds: 5 });
+    eq((await gala({ action: 'next' })).status, 200);
+    const s = await state(v1);
+    eq(s.round.category.id, cats[1].id); eq(s.round.index, 2);
+    ok(s.round.endsAt > s.now && s.round.endsAt - s.now <= 5000, 'cuenta atrás de servidor');
+    eq((await vote(v1, cats[1].id, cats[1].noms[0])).status, 200);
+    eq((await state(v1)).round.progress.voted, 1);
   });
-  await t('estado inválido rechazado', async () => eq((await admin('POST', '/api/admin/gala', { status: 'hack' })).status, 400));
-  await t('cambio de voto solo si el admin lo habilita', async () => {
-    const v = rid();
-    await call('POST', '/api/vote', { voter: v, body: { categoryId: cats[0].id, nomineeId: cats[0].noms[0] } });
-    eq((await call('POST', '/api/vote', { voter: v, body: { categoryId: cats[0].id, nomineeId: cats[0].noms[2] } })).status, 409);
-    await admin('POST', '/api/admin/gala', { allowChange: true });
-    const before = (await admin('GET', '/api/admin/overview')).data.categories[0].total;
-    eq((await call('POST', '/api/vote', { voter: v, body: { categoryId: cats[0].id, nomineeId: cats[0].noms[2] } })).status, 200);
-    eq((await admin('GET', '/api/admin/overview')).data.categories[0].total, before, 'cambiar no suma');
-    await admin('POST', '/api/admin/gala', { allowChange: false });
+  await t('al vencer el tiempo el servidor cierra solo la votación', async () => {
+    await sleep(7800);
+    const s = await state(v1);
+    eq(s.phase, 'locked');
+    eq((await vote(rid(), cats[1].id, cats[1].noms[1])).status, 403);
+    eq((await overview()).categories[1].total, 1, 'ningún voto tras cerrar');
+  });
+  await t('revelar y lanzar la 3.ª; la categoría de 1 nominado no cuenta', async () => {
+    await gala({ action: 'reveal' });
+    eq((await overview()).nextCategoryId, cats[2].id);
+    eq((await gala({ action: 'next', seconds: 0 })).status, 200);
+    eq((await state(v1)).round.category.id, cats[2].id);
+    eq((await vote(v1, cats[2].id, cats[2].noms[0])).status, 200);
+    eq((await gala({ action: 'reveal' })).status, 200);
+  });
+  await t('sin categorías pendientes, "siguiente" pasa a la final con los ganadores', async () => {
+    eq((await gala({ action: 'next' })).status, 200);
+    const s = await state(v1);
+    eq(s.phase, 'final'); eq(s.winners.length, 3);
+    ok(s.winners.every((w) => w.category.name && Array.isArray(w.winners)));
+    eq((await vote(v1, cats[0].id, cats[0].noms[0])).status, 403);
   });
 
-  console.log('\n— Persistencia: reinicio brusco del servidor (kill)');
-  let snapshot;
-  await t('los votos y el estado sobreviven a un reinicio', async () => {
-    snapshot = (await admin('GET', '/api/admin/overview')).data;
+  console.log('\n— Un solo ganador por premio (varios solo si empatan)');
+  await t('con un claro ganador solo hay uno; con empate, los empatados', async () => {
+    const c = await admin('POST', '/api/admin/categories', { name: 'Empate' });
+    const a = (await admin('POST', `/api/admin/categories/${c.data.id}/nominees`, { name: 'Uno' })).data.id;
+    const b = (await admin('POST', `/api/admin/categories/${c.data.id}/nominees`, { name: 'Dos' })).data.id;
+    eq((await gala({ action: 'start', categoryId: c.data.id, seconds: 0 })).status, 200);
+    await vote(rid(), c.data.id, a); await vote(rid(), c.data.id, b);
+    eq((await gala({ action: 'reveal' })).status, 200);
+    let s = await state(rid());
+    eq(s.round.winners.length, 2, 'empate 1-1'); eq((await call('GET', '/api/screen')).data.round.winners.length, 2);
+    // desempate: un voto más para "Uno" → ya hay un único ganador
+    eq((await gala({ action: 'start', categoryId: c.data.id, seconds: 0 })).status, 200);
+    await vote(rid(), c.data.id, a);
+    await gala({ action: 'reveal' });
+    s = await state(rid());
+    eq(s.round.winners, [a], 'un solo ganador'); eq(s.round.votes, 3);
+    await gala({ action: 'final' });
+    const w = (await state(rid())).winners.find((x) => x.category.id === c.data.id);
+    eq(w.winners.map((n) => n.name), ['Uno']);
+    eq((await admin('DELETE', `/api/admin/categories/${c.data.id}`)).status, 200);
+  });
+
+  console.log('\n— Carga: 60 participantes votando a la vez + 60 SSE');
+  await t('60 votantes votan la misma ronda a la vez sin perder votos', async () => {
+    await gala({ action: 'start', categoryId: cats[1].id, seconds: 0 });
+    const base = (await overview()).categories[1].total;
+    const ctl = new AbortController();
+    let evs = 0;
+    for (let i = 0; i < 60; i++) fetch(BASE + '/api/events', { signal: ctl.signal, headers: { 'x-voter': rid() } }).then(async (r) => { for await (const ch of r.body) if (String(Buffer.from(ch)).includes('event: v')) evs++; }).catch(() => {});
+    await sleep(500);
+    const present = (await state(rid())).present;
+    ok(present >= 60, 'presentes ' + present);
+    const voters = Array.from({ length: 60 }, rid);
+    const expected = new Map();
+    const t0 = Date.now();
+    const results = await Promise.all(voters.map((v) => {
+      const n = cats[1].noms[Math.floor(Math.random() * 4)];
+      expected.set(n, (expected.get(n) || 0) + 1);
+      return vote(v, cats[1].id, n);
+    }));
+    const dt = Date.now() - t0;
+    eq(results.filter((r) => r.status !== 200).length, 0, 'votos rechazados');
+    const o = await overview();
+    eq(o.categories[1].total - base, 60, 'total');
+    const bd = new Map(o.categories[1].nominees.map((n) => [n.id, n.votes]));
+    for (const [nid, cnt] of expected) ok(bd.get(nid) >= cnt, `nominado ${nid}: ${bd.get(nid)} < ${cnt}`);
+    await sleep(600);
+    ok(evs >= 55, `solo ${evs}/60 clientes SSE avisados`);
+    ctl.abort();
+    console.log(`      60 votos en ${dt} ms; ${evs} avisos SSE`);
+  });
+  await t('revelar tras la carga: los porcentajes suman ~100', async () => {
+    await gala({ action: 'reveal' });
+    const s = await state(rid());
+    const sum = s.round.nominees.reduce((a, n) => a + n.pct, 0); ok(Math.abs(sum - 100) < 0.5, 'suma ' + sum);
+    eq(s.round.nominees.reduce((a, n) => a + n.votes, 0), s.round.votes);
+  });
+
+  console.log('\n— Estabilidad: cambios de fase repetidos');
+  await t('ciclo off/lobby ×6 mantiene los votos; al relanzar la ronda recuerda el voto', async () => {
+    const before = (await overview()).totalVotes;
+    for (let i = 0; i < 6; i++) {
+      eq((await gala({ action: 'off' })).status, 200);
+      eq((await vote(rid(), cats[0].id, cats[0].noms[0])).status, 403);
+      eq((await state(v1)).phase, 'off');
+      eq((await gala({ action: 'lobby' })).status, 200);
+      eq((await state(v1)).phase, 'lobby');
+    }
+    eq((await overview()).totalVotes, before);
+    await gala({ action: 'start', categoryId: cats[0].id, seconds: 0 });
+    eq((await state(v1)).round.voted, cats[0].noms[1], 'recuerda su voto');
+  });
+
+  console.log('\n— Persistencia: reinicio brusco del servidor (kill) en plena ronda');
+  await t('los votos, la fase y la ronda sobreviven a un reinicio', async () => {
+    const snapshot = await overview();
     await killServer();
     await startServer();
-    const o = (await admin('GET', '/api/admin/overview')).data; // la sesión admin también persiste
-    eq(o.totalVotes, snapshot.totalVotes); eq(o.status, 'open'); eq(o.categories.map((c) => c.total), snapshot.categories.map((c) => c.total));
-    eq((await call('GET', '/api/state', { voter: v1 })).data.categories.find((c) => c.id === cats[0].id).voted, cats[0].noms[1], 'recuerda qué votó tras reinicio');
-    eq((await call('POST', '/api/vote', { voter: v1, body: { categoryId: cats[0].id, nomineeId: cats[0].noms[0] } })).status, 409, 'sigue sin poder votar doble');
+    const o = await overview(); // la sesión admin también persiste
+    eq(o.totalVotes, snapshot.totalVotes); eq(o.phase, 'round'); eq(o.roundCat, cats[0].id);
+    eq(o.categories.map((c) => c.total), snapshot.categories.map((c) => c.total));
+    const s = await state(v1);
+    eq(s.round.voted, cats[0].noms[1], 'recuerda qué votó tras reinicio');
+    eq((await vote(v1, cats[0].id, cats[0].noms[0])).status, 200, 'puede cambiar (permitido) pero sigue contando 1');
+    eq((await overview()).categories[0].total, snapshot.categories[0].total);
   });
 
-  console.log('\n— Cierre, reinicio de votos y borrados');
-  await t('al cerrar: no se vota y todos ven resultados', async () => {
-    eq((await admin('POST', '/api/admin/gala', { status: 'closed' })).status, 200);
-    const fresh = rid();
-    eq((await call('POST', '/api/vote', { voter: fresh, body: { categoryId: cats[0].id, nomineeId: cats[0].noms[0] } })).status, 403);
-    const s = (await call('GET', '/api/state', { voter: fresh })).data;
-    ok(s.categories.every((c) => c.results));
-  });
-  await t('reiniciar exige confirmación; categoría y total', async () => {
+  console.log('\n— Reinicio de votos y borrados');
+  await t('reiniciar exige confirmación; por categoría y total (también quita "jugada")', async () => {
     eq((await admin('POST', '/api/admin/reset', {})).status, 400);
     eq((await admin('POST', '/api/admin/reset', { confirm: 'no' })).status, 400);
-    const r = await admin('POST', '/api/admin/reset', { confirm: 'REINICIAR', categoryId: cats[0].id });
-    eq(r.status, 200);
-    const o = (await admin('GET', '/api/admin/overview')).data;
+    eq((await admin('POST', '/api/admin/reset', { confirm: 'REINICIAR', categoryId: cats[0].id })).status, 200);
+    let o = await overview();
     eq(o.categories[0].total, 0); ok(o.categories[1].total > 0);
     eq((await admin('POST', '/api/admin/reset', { confirm: 'REINICIAR' })).status, 200);
-    eq((await admin('GET', '/api/admin/overview')).data.totalVotes, 0);
+    o = await overview();
+    eq(o.totalVotes, 0); ok(o.categories.every((c) => !c.played), 'played reiniciado');
   });
   await t('copias de seguridad creadas automáticamente', async () => ok(fs.readdirSync(path.join(DATA, 'backups')).length >= 3));
-  await t('eliminar nominado/categoría (con borrado de foto) y QR', async () => {
-    eq((await admin('DELETE', `/api/admin/nominees/${cats[0].noms[0]}`)).status, 200);
-    eq(fs.readdirSync(path.join(DATA, 'uploads')).length, 0, 'foto huérfana');
+  await t('borrar la categoría de la ronda activa devuelve la gala a la sala de espera', async () => {
+    eq((await overview()).phase, 'round');
+    eq((await admin('DELETE', `/api/admin/categories/${cats[0].id}`)).status, 200);
+    eq((await overview()).phase, 'lobby');
+    eq((await state(rid())).phase, 'lobby');
+  });
+  await t('borrar nominados/categorías limpia fotos y el QR público funciona', async () => {
     eq((await admin('DELETE', `/api/admin/categories/${cats[2].id}`)).status, 200);
-    eq((await admin('GET', '/api/admin/overview')).data.categories.length, 2);
-    const qr = await admin('GET', '/api/admin/qr.svg'); eq(qr.status, 200); ok(String(qr.data).startsWith('<svg'));
+    eq(fs.readdirSync(path.join(DATA, 'uploads')).length, 0, 'foto huérfana');
+    const qr = await call('GET', '/api/qr.svg'); eq(qr.status, 200); ok(String(qr.data).startsWith('<svg'));
     eq((await admin('GET', '/api/admin/overview')).data.publicUrl, 'http://example.test');
   });
   await t('logout invalida la sesión', async () => {
     eq((await admin('POST', '/api/admin/logout', {})).status, 200);
     eq((await admin('GET', '/api/admin/overview')).status, 401);
   });
-  sseCtl.abort();
+  hostCtl.abort();
+  phones.forEach((c) => c.abort());
 } catch (e) {
   fail++;
   console.log('ERROR FATAL en la ejecución de pruebas:', e);
 } finally {
   try { proc.removeAllListeners('exit'); proc.kill(); } catch {}
-  await new Promise((r) => setTimeout(r, 300));
+  await sleep(300);
   fs.rmSync(DATA, { recursive: true, force: true });
 }
 console.log(`\nResultado: ${pass} OK, ${fail} fallos\n`);
 process.exit(fail ? 1 : 0);
+

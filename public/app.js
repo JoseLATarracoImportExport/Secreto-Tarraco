@@ -11,8 +11,9 @@
   let S = null;                 // último estado recibido del servidor
   let voterId = LS.get('tarraco_voter') || '';
   const selected = {};          // categoría -> nominado elegido (aún sin confirmar)
-  let busy = false, celebrate = null, lastHtml = '', lastKey = '', lastKind = '', apiOk = true;
-  const prevW = {}, prevV = {};             // anchos anteriores de barras, para animar cambios
+  const editing = {};           // categoría -> true si el votante está cambiando su voto
+  let busy = false, lastHtml = '', lastKey = '', lastKind = '', apiOk = true, offset = 0, lastCat = null;
+  const prevW = {}, prevV = {}, fired = new Set(), timerTotal = {};
 
   // ---------- red ----------
   async function api(url, opt = {}, tries = 1) {
@@ -30,6 +31,7 @@
         if (r.ok) return data;
         const e = new Error(data.error || 'Error del servidor');
         e.status = r.status;
+        e.code = data.code;
         if (r.status < 500) throw e;
         last = e;
       } catch (e) {
@@ -49,7 +51,14 @@
     try {
       const d = await api('/api/state', {}, 3);
       S = d;
+      offset = d.now - Date.now(); // reloj del servidor para la cuenta atrás
       if (d.voterId && d.voterId !== voterId) { voterId = d.voterId; LS.set('tarraco_voter', voterId); }
+      const cid = d.round ? d.round.category.id : null;
+      if (cid !== lastCat) { // ronda nueva: se olvida lo elegido en la anterior
+        for (const k of Object.keys(selected)) delete selected[k];
+        for (const k of Object.keys(editing)) delete editing[k];
+        lastCat = cid;
+      }
       apiOk = true;
     } catch { apiOk = false; }
     document.getElementById('conn').hidden = apiOk;
@@ -60,21 +69,23 @@
 
   function connectEvents() {
     if (!('EventSource' in window)) return;
-    const es = new EventSource('/api/events');
+    const es = new EventSource('/api/events'); // el stream abierto cuenta como "conectado"
     es.addEventListener('v', (e) => { if (!S || String(S.version) !== e.data) refresh(); });
     // EventSource reintenta solo; el sondeo de abajo cubre cualquier hueco.
   }
 
   // ---------- vistas ----------
   const ic = (d) => `<svg class="ic" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><path d="${d}"/></svg>`;
-  const IC = { check: ic('M4 10.5l4 4 8-9'), back: ic('M12 4L6 10l6 6'), next: ic('M8 4l6 6-6 6') };
+  const IC = { check: ic('M4 10.5l4 4 8-9') };
   const TROPHY = `<span class="trophy-wrap"><svg class="trophy" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path pathLength="1" d="M36 14h48v30c0 17-11 30-24 30S36 61 36 44z"/><path pathLength="1" d="M36 22H20c0 18 7 29 20 32M84 22h16c0 18-7 29-20 32"/><path pathLength="1" d="M54 74h12v16H54zM40 90h40l5 16H35z"/></svg></span>`;
-  const BRAND = `<div class="brand"><img src="/logo.jpg" alt="" width="44" height="45"><span>Tarraco Import Export</span></div>`;
+  const CROWN = `<svg viewBox="0 0 64 40" width="44" height="28" fill="currentColor"><path d="M4 10l14 12L32 4l14 18 14-12-6 28H10z"/></svg>`;
+  const LOCK = `<span class="trophy-wrap"><svg class="trophy" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path pathLength="1" d="M30 54h60v46H30z"/><path pathLength="1" d="M42 54V40a18 18 0 0136 0v14"/><path pathLength="1" d="M60 70v12"/></svg></span>`;
   const EMBLEM = `<div class="emblem"><span class="ring"></span><img src="/logo.jpg" alt="Tarraco Import Export" width="118" height="121"></div>`;
+  const DOTS = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
   const initials = (n) => n.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   const avatar = (n) => (n.photo ? `<img src="${esc(n.photo)}" alt="" width="400" height="500" loading="lazy">` : `<span class="ini">${esc(initials(n.name))}</span>`);
-  const pad = (n) => String(n).padStart(2, '0');
   const st = (i) => `style="--i:${i}"`;
+  const plural = (n, a, b) => (n === 1 ? a : b);
 
   const loadingView = () => `<div class="view"><div class="spinner" role="status" aria-label="Cargando"></div></div>`;
   const errorView = () => `<div class="full"><div class="in">${EMBLEM}<h1 class="metal">Sin conexión</h1><p class="wait">No podemos conectar con el servidor. Reintentando automáticamente.</p>
@@ -91,99 +102,146 @@
       <p class="stag" ${st(9)}>Prepara tu móvil, porque tus votos cuentan.</p>
       <p class="lead stag" ${st(11)}>¡Que empiece el espectáculo!</p>
     </div>
-    <p class="wait stag" ${st(13)} role="status">La votación se abrirá en cuanto empiece la gala.</p>
+    <p class="wait stag" ${st(13)} role="status">La gala empezará en unos instantes.</p>
   </div></div>`;
 
-  function listView() {
-    const cats = S.categories;
-    const done = cats.filter((c) => c.voted !== null).length;
-    const closed = S.status === 'closed';
-    return `<div class="view">
-      <header class="head"><div class="in">${BRAND}<h1 class="metal">Tarraco Awards</h1>
-        ${closed ? '<p>Votaciones cerradas. Consulta los resultados de cada categoría.</p>'
-          : `<div class="prog"><b>${done}</b><span>de ${cats.length} categorías votadas</span></div>
-             <div class="steps" role="progressbar" aria-valuemin="0" aria-valuemax="${cats.length}" aria-valuenow="${done}">${cats.map((c) => `<i class="${c.voted !== null ? 'on' : ''}"></i>`).join('')}</div>`}
-      </div></header>
-      <main class="in">${cats.length ? `<ul class="cats">${cats.map((c, i) => `
-        <li class="stag" ${st(i)}><button class="cat ${c.voted !== null ? 'done' : ''}" data-act="open" data-id="${c.id}">
-          <span class="n">${pad(i + 1)}</span>
-          <span class="t"><b>${esc(c.name)}</b><span>${esc(c.description)}</span></span>
-          <span class="st">${closed ? `Resultados ${IC.next}` : c.voted !== null ? `${IC.check} Votada` : `Votar ${IC.next}`}</span>
-        </button></li>`).join('')}</ul>` : '<p class="empty">Las categorías aparecerán en unos instantes.</p>'}</main>
-    </div>`;
-  }
+  // Sala de espera: "estás dentro" + cuántos hay conectados (anónimo)
+  const lobbyView = () => `<div class="full lobby"><div class="in">
+    <div class="stag" ${st(0)}>${EMBLEM}</div>
+    <p class="presents stag" ${st(1)}>¡Estás dentro!</p>
+    <div class="count stag" ${st(2)} data-v="${S.present}" role="status" aria-label="${S.present} conectados">${prevV.present ?? 0}</div>
+    <p class="count-l stag" ${st(3)}>${plural(S.present, 'persona conectada', 'personas conectadas')}</p>
+    <p class="wait stag" ${st(4)}>${S.rounds ? `${S.rounds} ${plural(S.rounds, 'votación', 'votaciones')} por delante. ` : ''}Mantén esta pantalla abierta. La primera ronda empieza enseguida ${DOTS}</p>
+  </div></div>`;
 
-  function voteView(cat) {
-    const idx = S.categories.findIndex((c) => c.id === cat.id) + 1;
-    const sel = cat.nominees.find((n) => n.id === selected[cat.id]);
-    return `<div class="view">
-      <header class="head"><div class="in"><button class="back" data-act="home">${IC.back} Categorías</button>
-        <div class="cat-head"><p class="kicker">Categoría ${idx} de ${S.categories.length}</p><h1 class="metal">${esc(cat.name)}</h1><p>${esc(cat.description)}</p></div></div></header>
-      <main class="in"><div class="nominees n${cat.nominees.length} ${sel ? 'has-sel' : ''}">${cat.nominees.map((n, i) => `
+  const timerHtml = (r) => (r.endsAt
+    ? `<div class="timer" data-end="${r.endsAt}" aria-hidden="true"><span class="tn">--</span><span class="tbar"><i></i></span></div>` : '');
+  const ctaLabel = (r, sel) => (!sel ? 'Elige a tu favorito' : sel.id === r.voted ? 'Mantener mi voto' : 'Confirmar voto por ' + sel.name);
+
+  // Todo cabe en una pantalla: cabecera + cuadrícula de nominados que se reparte el alto + botón.
+  function roundView() {
+    const r = S.round, cat = r.category;
+    const sel = r.nominees.find((n) => n.id === selected[cat.id]);
+    return `<div class="view rd">
+      <header class="rhead in">
+        <div class="rtop"><p class="kicker">Ronda ${r.index} de ${r.total}</p>${timerHtml(r)}</div>
+        <h1 class="metal">${esc(cat.name)}</h1>
+        ${cat.description ? `<p class="rdesc">${esc(cat.description)}</p>` : ''}
+      </header>
+      <main class="in rmain"><div class="nominees n${r.nominees.length} ${sel ? 'has-sel' : ''}">${r.nominees.map((n, i) => `
         <button class="nom ${sel && sel.id === n.id ? 'sel' : ''}" ${st(i)} data-act="select" data-id="${n.id}" ${busy ? 'disabled' : ''} aria-pressed="${!!(sel && sel.id === n.id)}">
           <span class="tick">${IC.check}</span><span class="pic">${avatar(n)}</span><span class="nm">${esc(n.name)}</span>
         </button>`).join('')}</div></main>
       <div class="dock"><div class="in"><button class="cta" data-act="confirm" ${!sel || busy ? 'disabled' : ''}>
-        ${busy ? 'Guardando tu voto…' : sel ? `Confirmar voto por ${esc(sel.name)}` : 'Elige a tu favorito'}</button></div></div>
+        <span class="ct">${busy ? 'Guardando tu voto…' : esc(ctaLabel(r, sel))}</span></button></div></div>
     </div>`;
   }
 
-  function celebrateView() {
-    return `<div class="full celebrate"><div class="in">${TROPHY}
-      <h1 class="metal">¡Voto registrado!</h1><p>Tu voto ya forma parte de los Tarraco Awards.</p>
-      <button class="cta light" data-act="results" style="max-width:320px;margin-top:26px">Ver resultados</button></div></div>`;
+  // Ya he votado: confirmación + cuántos llevan votado (sin decir a quién)
+  function votedView() {
+    const r = S.round, mine = r.nominees.find((n) => n.id === r.voted), p = r.progress;
+    const pct = p.present ? Math.min(100, Math.round((p.voted / p.present) * 100)) : 0;
+    return `<div class="full voted"><div class="in">
+      <div class="top-timer">${timerHtml(r)}</div>
+      <div class="mine stag" ${st(0)}><span class="pic">${avatar(mine)}</span><span class="tick">${IC.check}</span></div>
+      <h1 class="metal stag" ${st(1)}>¡Voto enviado!</h1>
+      <p class="lead2 stag" ${st(2)}>${esc(mine.name)}</p>
+      <p class="kicker stag" ${st(3)}>${esc(r.category.name)}</p>
+      <div class="prog2 stag" ${st(4)} role="status">
+        <p><b data-v="${p.voted}" data-k="pv">${prevV.pv ?? 0}</b> de ${p.present} ya han votado</p>
+        <span class="tbar"><i style="transform:scaleX(${pct / 100})"></i></span>
+      </div>
+      <p class="wait stag" ${st(5)}>Esperando a los demás ${DOTS}</p>
+      ${S.allowChange ? `<button class="cta line slim stag" ${st(6)} data-act="change">Cambiar mi voto</button>` : ''}
+    </div></div>`;
   }
 
-  function resultsView(cat) {
-    const top = Math.max(...cat.nominees.map((n) => n.votes));
-    const leaders = cat.nominees.filter((n) => top > 0 && n.votes === top).length;
-    const closed = S.status === 'closed';
-    const tag = (n) => (top > 0 && n.votes === top ? (closed ? (leaders > 1 ? 'Empate' : 'Ganador') : 'En cabeza') : '');
-    const nextCat = S.status === 'open' ? S.categories.find((c) => c.voted === null && c.id !== cat.id) : null;
-    return `<div class="view">
-      <header class="head"><div class="in"><button class="back" data-act="home">${IC.back} Categorías</button>
-        <div class="cat-head"><p class="kicker">${closed ? 'Resultado final' : '<span class="live"><i></i> Resultados en directo</span>'}</p><h1 class="metal">${esc(cat.name)}</h1></div></div></header>
-      <main class="in"><ul class="res">${cat.nominees.map((n, i) => `
-        <li class="${top > 0 && n.votes === top ? 'lead' : ''}" ${st(i)}>
-          <span class="rpic">${avatar(n)}</span>
-          <div><span class="rn">${esc(n.name)}${cat.voted === n.id ? '<span class="you">Tu voto</span>' : ''}</span>
-            ${tag(n) ? `<span class="tag">${tag(n)}</span> ` : ''}<span class="pct">${n.pct} %</span>
-            <div class="bar"><i data-k="${cat.id}-${n.id}" data-w="${n.pct}" style="width:${prevW[cat.id + '-' + n.id] || 0}%"></i></div></div>
-          <span class="big" data-k="${cat.id}-${n.id}" data-v="${n.votes}">${prevV[cat.id + '-' + n.id] ?? 0}</span>
-        </li>`).join('')}</ul>
-        <p class="total">${cat.total} ${cat.total === 1 ? 'voto' : 'votos'} en total</p></main>
-      <div class="dock"><div class="in">${nextCat
-        ? `<button class="cta" data-act="open" data-id="${nextCat.id}">Siguiente categoría ${IC.next}</button>`
-        : `<button class="cta line" data-act="home">Volver al listado</button>`}</div></div>
+  function lockedView() {
+    const r = S.round, mine = r.voted !== null;
+    return `<div class="full locked"><div class="in">
+      <div class="stag" ${st(0)}>${LOCK}</div>
+      <h1 class="metal stag" ${st(1)}>Votación cerrada</h1>
+      <p class="lead2 stag" ${st(2)}>${esc(r.category.name)}</p>
+      <p class="stag" ${st(3)}>${r.progress.voted} ${plural(r.progress.voted, 'voto recibido', 'votos recibidos')}. ${mine ? 'Tu voto está dentro.' : 'No has votado en esta ronda.'}</p>
+      <p class="wait stag" ${st(4)}>Atentos a la pantalla, el resultado está al caer ${DOTS}</p>
+    </div></div>`;
+  }
+
+  // Un solo ganador por premio (varios solo si empatan). Va en grande; el resto, en filas compactas.
+  function revealView() {
+    const r = S.round, cat = r.category;
+    const list = r.nominees.slice().sort((a, b) => b.votes - a.votes);
+    const win = list.filter((n) => r.winners.includes(n.id)), rest = list.filter((n) => !r.winners.includes(n.id));
+    const tie = win.length > 1;
+    const mine = r.nominees.find((n) => n.id === r.voted);
+    const row = (n, i) => `<li ${st(i)}>
+        <span class="rpic">${avatar(n)}</span>
+        <div><span class="rn">${esc(n.name)}${r.voted === n.id ? '<span class="you">Tu voto</span>' : ''}</span>
+          <span class="pct">${n.pct} %</span>
+          <div class="bar"><i data-k="${cat.id}-${n.id}" data-w="${n.pct}" style="width:${prevW[cat.id + '-' + n.id] || 0}%"></i></div></div>
+        <span class="big" data-k="${cat.id}-${n.id}" data-v="${n.votes}">${prevV[cat.id + '-' + n.id] ?? 0}</span>
+      </li>`;
+    const hero = win.length ? `<section class="hero-win ${tie ? 'tie' : ''}" aria-live="polite">
+        <span class="rays" aria-hidden="true"></span>
+        <p class="win-kicker">${tie ? '¡Empate!' : '¡Y el ganador es…!'}</p>
+        <div class="win-pics">${win.map((n) => `<div class="wp"><span class="crown" aria-hidden="true">${CROWN}</span><span class="pic">${avatar(n)}</span></div>`).join('')}</div>
+        <h2 class="metal win-name">${win.map((n) => esc(n.name)).join(' <i>y</i> ')}</h2>
+        <p class="win-stat"><b data-k="w${cat.id}" data-v="${win[0].votes}">${prevV['w' + cat.id] ?? 0}</b> ${plural(win[0].votes, 'voto', 'votos')} · ${win[0].pct} %${win.some((n) => n.id === r.voted) ? ' · <span class="you-w">¡Tu voto ha ganado!</span>' : ''}</p>
+      </section>` : '<p class="win-kicker none">Nadie ha votado en esta ronda</p>';
+    return `<div class="view rv ${win.length ? 'has-win' : ''}">
+      <header class="head"><div class="in"><p class="kicker">Resultado · Ronda ${r.index} de ${r.total}</p><h1 class="metal">${esc(cat.name)}</h1></div></header>
+      <main class="in">${hero}
+        <ul class="res">${(win.length ? rest : list).map(row).join('')}</ul>
+        <p class="total">${r.votes} ${plural(r.votes, 'voto', 'votos')} en total${mine ? '' : ' · no has votado'}</p>
+        <p class="wait2">${S.round.index < S.round.total ? 'Preparando la siguiente ronda' : 'Se acerca el final'} ${DOTS}</p></main>
     </div>`;
+  }
+
+  function finalView() {
+    const w = S.winners || [];
+    return `<div class="full fin"><div class="in">
+      <div class="stag" ${st(0)}>${TROPHY}</div>
+      <h1 class="metal stag" ${st(1)}>Los ganadores</h1>
+      <p class="lead2 stag" ${st(2)}>Gracias por hacer grande esta gala.</p>
+      ${w.length ? `<ul class="wins">${w.map((x, i) => `
+        <li class="stag" ${st(i + 3)}><span class="rpic">${x.winners[0] ? avatar(x.winners[0]) : ''}</span>
+          <div><span class="wk">${esc(x.category.name)}</span><b>${x.winners.length ? x.winners.map((n) => esc(n.name)).join(' y ') : 'Sin votos'}</b></div></li>`).join('')}</ul>`
+        : '<p class="stag" style="--i:3">Los resultados aparecerán en unos instantes.</p>'}
+    </div></div>`;
   }
 
   // ---------- render ----------
-  const route = () => { const m = location.hash.match(/^#\/c\/(\d+)$/); return m ? Number(m[1]) : null; };
-
   function render() {
     let html, kind;
     if (!S) { html = apiOk ? loadingView() : errorView(); kind = apiOk ? 'load' : 'err'; }
-    else if (S.status === 'off') { html = welcomeView(); kind = 'welcome'; }
+    else if (S.phase === 'off') { html = welcomeView(); kind = 'welcome'; }
+    else if (S.phase === 'lobby') { html = lobbyView(); kind = 'lobby'; }
+    else if (S.phase === 'final') { html = finalView(); kind = 'final'; }
     else {
-      const id = route();
-      const cat = id && S.categories.find((c) => c.id === id);
-      if (cat && celebrate === cat.id) { html = celebrateView(); kind = 'celebrate' + id; }
-      else if (cat) { html = cat.results ? resultsView(cat) : voteView(cat); kind = (cat.results ? 'res' : 'vote') + id; }
-      else { html = listView(); kind = 'list'; }
+      const r = S.round, id = r.category.id;
+      if (S.phase === 'round') {
+        const done = r.voted !== null && !editing[id];
+        html = done ? votedView() : roundView(); kind = (done ? 'voted' : 'round') + id;
+      } else if (S.phase === 'locked') { html = lockedView(); kind = 'locked' + id; }
+      else { html = revealView(); kind = 'reveal' + id; }
     }
     if (html === lastHtml) return;
     lastHtml = html;
-    const y = window.scrollY;
     app.innerHTML = html;
-    if (kind !== lastKind) { lastKind = kind; app.firstElementChild.classList.add('enter'); }
+    if (kind !== lastKind) {
+      lastKind = kind;
+      app.firstElementChild.classList.add('enter');
+      window.scrollTo(0, 0);
+      if (kind === 'final') { fired.add(kind); confetti(140); }
+      else if (kind.startsWith('reveal') && S.round.winners.length && !fired.has(kind)) { fired.add(kind); celebrateWin(); }
+    }
     const bars = app.querySelectorAll('.bar i[data-w]');
     if (bars.length) requestAnimationFrame(() => requestAnimationFrame(() => bars.forEach((b) => {
       b.style.width = b.dataset.w + '%';
       prevW[b.dataset.k] = Number(b.dataset.w);
     })));
-    app.querySelectorAll('.big[data-v]').forEach((el) => {
-      const to = Number(el.dataset.v), from = Number(el.textContent) || 0, k = el.dataset.k;
+    app.querySelectorAll('[data-v]').forEach((el) => {
+      const to = Number(el.dataset.v), from = Number(el.textContent) || 0, k = el.dataset.k || 'present';
       prevV[k] = to;
       if (from === to) return;
       el.classList.add('bump');
@@ -195,15 +253,26 @@
       };
       requestAnimationFrame(tick);
     });
-    window.scrollTo(0, y);
+    tickTimer();
   }
+
+  // Cuenta atrás con el reloj del servidor; solo toca el texto y la barra (no repinta la vista).
+  function tickTimer() {
+    const el = app.querySelector('.timer[data-end]');
+    if (!el || !S) return;
+    const end = Number(el.dataset.end), left = Math.max(0, end - (Date.now() + offset));
+    const tot = (timerTotal[end] ||= Math.max(left, 1000));
+    el.querySelector('.tn').textContent = Math.ceil(left / 1000);
+    el.querySelector('.tbar i').style.transform = `scaleX(${Math.min(1, left / tot)})`;
+    el.classList.toggle('low', left <= 5000);
+  }
+  setInterval(tickTimer, 250);
 
   // Selección sin repintar: así las transiciones (halo, escala, atenuado) se animan.
   function patchSelection(catId) {
-    const cat = S.categories.find((x) => x.id === catId);
-    const box = app.querySelector('.nominees');
-    if (!cat || !box) return render();
-    const sel = cat.nominees.find((n) => n.id === selected[catId]);
+    const r = S.round, box = app.querySelector('.nominees');
+    if (!box) return render();
+    const sel = r.nominees.find((n) => n.id === selected[catId]);
     box.classList.toggle('has-sel', !!sel);
     box.querySelectorAll('.nom').forEach((el) => {
       const on = sel && Number(el.dataset.id) === sel.id;
@@ -212,9 +281,9 @@
     });
     const cta = app.querySelector('[data-act=confirm]');
     cta.disabled = !sel;
-    cta.textContent = sel ? 'Confirmar voto por ' + sel.name : 'Elige a tu favorito';
+    cta.firstElementChild.textContent = ctaLabel(r, sel);
     try { navigator.vibrate && navigator.vibrate(12); } catch {}
-    lastHtml = voteView(cat);
+    lastHtml = roundView();
   }
 
   // ---------- acciones ----------
@@ -227,11 +296,18 @@
     toastT = setTimeout(() => t.classList.remove('show'), 4500);
   }
 
-  function confetti() {
+  function celebrateWin() {
+    try { navigator.vibrate && navigator.vibrate([60, 40, 60, 40, 140]); } catch {}
+    setTimeout(() => { const fl = document.createElement('div'); fl.className = 'flash'; document.body.appendChild(fl); setTimeout(() => fl.remove(), 1200); confetti(130); }, 450);
+    setTimeout(() => confetti(100), 1500);
+    setTimeout(() => confetti(70), 2700);
+  }
+
+  function confetti(n = 80) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const fx = document.getElementById('fx');
     const colors = ['#008996', '#ffffff', '#7ed3dc', '#c3d3dc', '#284559'];
-    for (let i = 0; i < 110; i++) {
+    for (let i = 0; i < n; i++) {
       const p = document.createElement('i');
       p.style.left = Math.random() * 100 + '%';
       p.style.background = colors[i % colors.length];
@@ -253,12 +329,12 @@
       // El servidor es idempotente: reintentar tras un corte no duplica el voto.
       await api('/api/vote', { method: 'POST', body: JSON.stringify({ categoryId: catId, nomineeId: nomId }) }, 4);
       delete selected[catId];
-      celebrate = catId;
+      editing[catId] = false;
       busy = false;
       try { navigator.vibrate && navigator.vibrate([40, 30, 60]); } catch {}
       await refresh();
       const fl = document.createElement('div'); fl.className = 'flash'; document.body.appendChild(fl); setTimeout(() => fl.remove(), 1200);
-      confetti();
+      confetti(50);
     } catch (e) {
       busy = false;
       if (e.status) { toast(e.message); await refresh(); }
@@ -270,17 +346,14 @@
   app.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
     if (!el || el.disabled) return;
-    const id = Number(el.dataset.id);
+    const cid = S && S.round ? S.round.category.id : null;
     switch (el.dataset.act) {
-      case 'open': location.hash = '#/c/' + id; window.scrollTo(0, 0); break;
-      case 'home': location.hash = ''; window.scrollTo(0, 0); break;
-      case 'select': { const c = route(); if (c && !busy) { selected[c] = id; patchSelection(c); } break; }
-      case 'confirm': { const c = route(); if (c) vote(c); break; }
-      case 'results': celebrate = null; render(); window.scrollTo(0, 0); break;
+      case 'select': if (cid && !busy) { selected[cid] = Number(el.dataset.id); patchSelection(cid); } break;
+      case 'confirm': if (cid) vote(cid); break;
+      case 'change': if (cid) { editing[cid] = true; selected[cid] = S.round.voted; render(); } break;
       case 'retry': refresh(); break;
     }
   });
-  window.addEventListener('hashchange', () => { celebrate = null; render(); });
   window.addEventListener('online', refresh);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   setInterval(() => { if (!document.hidden) refresh(); }, 5000);

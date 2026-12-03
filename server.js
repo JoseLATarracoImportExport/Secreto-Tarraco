@@ -44,7 +44,27 @@ function broadcast() {
     for (const res of clients) { try { res.write(msg); } catch { clients.delete(res); } }
   }, 150);
 }
-const store = createStore(DATA_DIR, broadcast);
+// Presencia anónima: dispositivos con el stream abierto o vistos hace menos de 12 s (sondeo de respaldo).
+// Solo vive en memoria; no se guarda ni se asocia a ningún voto.
+const live = new Map(); // id -> conexiones SSE abiertas
+const seen = new Map(); // id -> última vez visto
+const SEEN_MS = Number(process.env.PRESENCE_GRACE_MS) || 12000;
+function touch(id) { seen.set(id, Date.now()); }
+function presentCount() {
+  const now = Date.now();
+  let n = live.size;
+  for (const [id, t] of seen) if (!live.has(id) && now - t < SEEN_MS) n++;
+  return n;
+}
+const store = createStore(DATA_DIR, broadcast, presentCount);
+let lastPresent = 0;
+setInterval(() => { // una sola difusión cada 1,5 s como máximo, solo cuando cambia el número de conectados
+  const now = Date.now();
+  for (const [id, t] of seen) if (!live.has(id) && now - t > 60000) seen.delete(id);
+  const n = presentCount();
+  if (n !== lastPresent) { lastPresent = n; store.bump(); }
+}, 1500).unref();
+setInterval(() => store.tick(), 500).unref(); // cierra la votación al acabar la cuenta atrás
 setInterval(() => {
   for (const res of clients) { try { res.write(': ping\n\n'); } catch { clients.delete(res); } }
 }, 15000).unref();
@@ -138,7 +158,15 @@ const route = (method, pattern, handler, admin = false) => {
 
 route('GET', '/api/state', (req, res) => {
   const id = identify(req, res);
+  touch(id);
   json(res, 200, { ...store.publicState(id), voterId: id });
+});
+// Pantalla grande del proyector: mismo estado público (sin conteos mientras se vota) y sin identidad.
+route('GET', '/api/screen', (req, res) =>
+  json(res, 200, { ...store.publicState(null), joinUrl: publicUrl() + '/' }));
+route('GET', '/api/qr.svg', async (req, res) => {
+  const svg = await QRCode.toString(publicUrl() + '/', { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+  send(res, 200, svg, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' });
 });
 route('POST', '/api/vote', async (req, res) => {
   const id = identify(req, res);
@@ -149,13 +177,20 @@ route('GET', '/api/events', (req, res) => {
   if (clients.size >= 1000) return json(res, 503, { error: 'Demasiadas conexiones.' });
   req.socket.setKeepAlive(true);
   req.socket.setNoDelay(true);
+  // ?host=1 (admin y pantalla) no cuenta como participante
+  const host = new URL(req.url, 'http://x').searchParams.get('host') === '1';
+  const id = host ? null : identify(req, res);
   res.writeHead(200, {
     ...SEC_HEADERS, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform',
     Connection: 'keep-alive', 'X-Accel-Buffering': 'no',
   });
   res.write(`retry: 2000\nevent: v\ndata: ${store.version()}\n\n`);
   clients.add(res);
-  req.on('close', () => clients.delete(res));
+  if (id) { live.set(id, (live.get(id) || 0) + 1); touch(id); }
+  req.on('close', () => {
+    clients.delete(res);
+    if (id) { const n = (live.get(id) || 1) - 1; if (n > 0) live.set(id, n); else live.delete(id); touch(id); }
+  });
 });
 
 // Admin
@@ -177,10 +212,15 @@ route('POST', '/api/admin/logout', (req, res) => {
   json(res, 200, { ok: true });
 });
 route('GET', '/api/admin/overview', (req, res) =>
-  json(res, 200, { ...store.overview(), publicUrl: publicUrl(), connected: clients.size }), true);
+  json(res, 200, { ...store.overview(), publicUrl: publicUrl(), connected: presentCount() }), true);
 route('POST', '/api/admin/gala', async (req, res) => {
   const b = await readJson(req);
-  store.setGala({ status: b.status, allowChange: b.allowChange === undefined ? undefined : !!b.allowChange });
+  store.control({
+    action: b.action,
+    categoryId: b.categoryId === undefined ? undefined : int(b.categoryId, 'Categoría'),
+    seconds: b.seconds, roundSeconds: b.roundSeconds,
+    allowChange: b.allowChange === undefined ? undefined : !!b.allowChange,
+  });
   json(res, 200, { ok: true });
 }, true);
 route('POST', '/api/admin/settings', async (req, res) => {
@@ -224,15 +264,39 @@ route('DELETE', '/api/admin/nominees/:id/photo', (req, res, p) => {
   store.removePhoto(p.id);
   json(res, 200, { ok: true });
 }, true);
-route('POST', '/api/admin/nominees/:id/photo', async (req, res, p) => {
+async function readImage(req) {
   const buf = await readBody(req, 6 * 1024 * 1024);
   let ext = null;
   if (buf.length > 12 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) ext = 'jpg';
   else if (buf.length > 12 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ext = 'png';
   else if (buf.length > 12 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') ext = 'webp';
   if (!ext) throw new HttpError(415, 'Formato no válido (usa JPG, PNG o WebP).');
+  return { buf, ext };
+}
+route('POST', '/api/admin/nominees/:id/photo', async (req, res, p) => {
+  const { buf, ext } = await readImage(req);
   json(res, 200, { photo: store.setPhoto(p.id, buf, ext) });
 }, true);
+route('POST', '/api/admin/people', async (req, res) =>
+  json(res, 200, { id: store.createPerson(await readJson(req)) }), true);
+route('PUT', '/api/admin/people/:id', async (req, res, p) => {
+  store.updatePerson(p.id, await readJson(req));
+  json(res, 200, { ok: true });
+}, true);
+route('DELETE', '/api/admin/people/:id', (req, res, p) => {
+  store.deletePerson(p.id);
+  json(res, 200, { ok: true });
+}, true);
+route('DELETE', '/api/admin/people/:id/photo', (req, res, p) => {
+  store.removePersonPhoto(p.id);
+  json(res, 200, { ok: true });
+}, true);
+route('POST', '/api/admin/people/:id/photo', async (req, res, p) => {
+  const { buf, ext } = await readImage(req);
+  json(res, 200, { photo: store.setPersonPhoto(p.id, buf, ext) });
+}, true);
+route('POST', '/api/admin/nominees/:id/save-person', (req, res, p) =>
+  json(res, 200, { id: store.personFromNominee(p.id) }), true);
 route('POST', '/api/admin/reset', async (req, res) => {
   const b = await readJson(req);
   if (b.confirm !== 'REINICIAR') throw new HttpError(400, 'Falta la confirmación.');
@@ -256,6 +320,7 @@ async function serveStatic(req, res, pathname) {
   let root = PUBLIC_DIR, rel = pathname, cache = 'no-cache';
   if (pathname === '/') rel = '/index.html';
   else if (pathname === '/admin') rel = '/admin.html';
+  else if (pathname === '/pantalla') rel = '/screen.html';
   else if (pathname.startsWith('/uploads/')) { root = path.join(DATA_DIR, 'uploads'); rel = pathname.slice(8); cache = 'public, max-age=31536000, immutable'; }
   let decoded;
   try { decoded = decodeURIComponent(rel); } catch { return send(res, 400, 'Bad request'); }
@@ -311,6 +376,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log('\n🏆  TARRACO AWARDS en marcha');
   console.log(`    Participantes : ${publicUrl()}/`);
   console.log(`    Administración: http://localhost:${PORT}/admin`);
+  console.log(`    Pantalla grande: http://localhost:${PORT}/pantalla`);
   console.log(`    Contraseña    : ${ADMIN.pw}   (origen: ${ADMIN.src})`);
   console.log(`    Datos         : ${DATA_DIR}\n`);
 });

@@ -28,13 +28,23 @@ Datos de ejemplo opcionales: `npm run seed`. Pruebas: `npm test`.
 
 **El QR es permanente**: fija la URL antes de imprimir/proyectar el QR y no la cambies.
 
-## Uso en la gala
+## Uso en la gala (votación por rondas, estilo Kahoot)
 
-- Panel `/admin` → **Gala**: `Activar` abre la votación (los móviles pasan solos de la bienvenida a las categorías), `Cerrar` deja solo resultados, `Desactivar` vuelve a la bienvenida.
-- **Categorías y nominados**: crear/editar/ordenar/ocultar, hasta 4 nominados, foto por nominado (se reduce a 800 px en el navegador).
+Se maneja todo desde **`/admin` → Gala en directo**. Proyecta **`/pantalla`** en el proyector (QR, cuenta atrás, ganador).
+
+1. **Abrir sala de espera**: los móviles que escanean el QR ven "Estás dentro" y cuántos hay conectados. La cuenta es anónima (no se guardan nombres).
+2. **Lanzar ronda**: todos votan a la vez en esa categoría, con cuenta atrás opcional (tiempo por ronda configurable; 0 = sin límite). Cada móvil cabe en una pantalla, sin scroll.
+3. **Cerrar votación** (o se cierra sola al llegar a 0): nadie puede votar y el resultado sigue oculto.
+4. **Revelar resultado**: aparece el ganador en grande, con confeti. Un solo ganador por premio; si empatan, salen todos los empatados.
+5. **Siguiente ronda** y así hasta **la final**, que muestra la lista de ganadores. También puedes lanzar o repetir cualquier categoría desde la lista de rondas.
+
+- Durante la votación solo el admin ve los conteos. Los móviles y la pantalla ven únicamente cuántos han votado.
+- Mientras la ronda esté abierta se puede cambiar el voto (opcional).
+- **Categorías y nominados**: crear/editar/ordenar/ocultar, entre 2 y 4 nominados, foto por nominado (se reduce a 800 px en el navegador). Una categoría necesita al menos 2 nominados para poder lanzarse.
+- **Personas**: biblioteca de personas con foto, que se guarda y se reutiliza en cualquier categoría o en futuras galas (desde un nominado, "Guardar en biblioteca").
 - **Resultados**: en vivo con barras. **Herramientas**: copia manual, exportar JSON, reiniciar votos (pide escribir `REINICIAR`).
-- Copias automáticas en `data/backups/` al cambiar de estado y antes de cualquier borrado.
-- Diseño: paleta, tipografía y motivos en `DESIGN.md`. El logo es `public/logo.jpg` (se recorta en círculo por CSS). Gill Sans (Regular y Light) va incluida en `public/fonts/`.
+- Copias automáticas en `data/backups/` en cada cambio de fase importante y antes de cualquier borrado.
+- Diseño: paleta, tipografía y motivos en `DESIGN.md`. El logo es `public/logo.jpg`. Gill Sans (Regular y Light) va incluida en `public/fonts/`.
 - Skills de diseño del proyecto (antislop) en `.claude/skills/`.
 
 ## Cómo está resuelta la fiabilidad
@@ -43,5 +53,7 @@ Datos de ejemplo opcionales: `npm run seed`. Pruebas: `npm test`.
 - Voto = transacción `BEGIN IMMEDIATE` con clave única (votante, categoría): no hay doble voto ni con peticiones simultáneas. Reintentar el mismo voto es idempotente, así que el móvil puede reintentar tras un corte sin duplicar.
 - El móvil solo muestra "Voto registrado" cuando el servidor lo confirma.
 - Tiempo real por SSE + sondeo cada 5 s de respaldo + refresco al volver a la pestaña o recuperar red.
+- La fase de la gala, la ronda activa y su cuenta atrás viven en el servidor: si se reinicia en plena ronda, los móviles vuelven al mismo punto. La cuenta atrás usa el reloj del servidor, no el del móvil.
+- Conectados = móviles con el stream abierto o vistos en los últimos 12 s. Solo en memoria; admin y pantalla no cuentan.
 - Anonimato: el votante es un identificador aleatorio del dispositivo guardado como hash; nunca se expone ni hay datos personales.
 - Límite conocido: sin cuentas, quien use ventana privada o borre cookies **y** almacenamiento local aparece como dispositivo nuevo. Para una cena de confianza es suficiente.

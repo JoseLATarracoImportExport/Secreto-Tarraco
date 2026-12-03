@@ -3,7 +3,7 @@
   const root = document.getElementById('root');
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (s, r = document) => r.querySelector(s);
-  let D = null, tab = 'gala', pendingNominee = null, loggedIn = false;
+  let D = null, tab = 'gala', pendingNominee = null, pendingPerson = null, loggedIn = false, offset = 0;
   const LS = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
   tab = LS.get('adm_tab') || 'gala';
 
@@ -48,18 +48,23 @@
   }
 
   // ---------- datos ----------
-  async function load() { D = await api('/api/admin/overview'); }
-  const STATUS = {
+  async function load() { D = await api('/api/admin/overview'); offset = D.now - Date.now(); }
+  const PHASE = {
     off: ['EN ESPERA', 'Los participantes ven la pantalla de bienvenida'],
-    open: ['VOTACIÓN ABIERTA', 'Los participantes pueden votar ahora'],
-    closed: ['VOTACIÓN CERRADA', 'Solo se pueden ver resultados'],
+    lobby: ['SALA ABIERTA', 'Los participantes entran y esperan la primera ronda'],
+    round: ['VOTANDO', 'Ronda en curso: los móviles votan ahora'],
+    locked: ['VOTACIÓN CERRADA', 'Nadie puede votar; el resultado sigue oculto'],
+    reveal: ['RESULTADO EN PANTALLA', 'Todos ven el resultado de la ronda'],
+    final: ['FINAL', 'Todos ven la lista de ganadores'],
   };
+  const mmss = (ms) => { const t = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+  const playable = (c) => c.active && c.nominees.length >= 2;
 
   // ---------- vistas ----------
   function shell() {
     root.innerHTML = `<header class="atop"><div class="wrap"><div class="brand"><img src="/logo.jpg" alt="" width="52" height="53"><h1>Tarraco Awards · Admin</h1></div>
       <button class="btn sm" data-a="logout">Cerrar sesión</button></div></header><div class="wrap">
-      <div class="tabs" role="tablist">${[['gala', 'Gala'], ['cats', 'Categorías y nominados'], ['results', 'Resultados'], ['tools', 'Herramientas']]
+      <div class="tabs" role="tablist">${[['gala', 'Gala en directo'], ['cats', 'Categorías y nominados'], ['people', 'Personas'], ['results', 'Resultados'], ['tools', 'Herramientas']]
         .map(([k, l]) => `<button class="tab ${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-a="tab" data-v="${k}">${l}</button>`).join('')}</div>
       <div id="body"></div></div>
       <input type="file" id="file" accept="image/*" hidden>`;
@@ -69,32 +74,63 @@
 
   function renderTab() {
     if (!D) return;
-    $('#body').innerHTML = { gala: galaView, cats: catsView, results: resultsView, tools: toolsView }[tab]();
+    $('#body').innerHTML = { gala: galaView, cats: catsView, people: peopleView, results: resultsView, tools: toolsView }[tab]();
   }
 
   function galaView() {
-    const [label, desc] = STATUS[D.status];
-    return `<div class="status ${D.status}"><b>${label}</b><span>${desc}</span></div>
-    <div class="btns">
-      <button class="btn big go" data-a="gala" data-v="open" ${D.status === 'open' ? 'disabled' : ''}>Activar gala y abrir votación</button>
-      <button class="btn big" data-a="gala" data-v="closed" ${D.status === 'closed' ? 'disabled' : ''}>Cerrar votaciones</button>
-      <button class="btn big" data-a="gala" data-v="off" ${D.status === 'off' ? 'disabled' : ''}>Desactivar (pantalla de bienvenida)</button>
+    const [label, desc] = PHASE[D.phase];
+    const cur = D.categories.find((c) => c.id === D.roundCat);
+    const next = D.categories.find((c) => c.id === D.nextCategoryId);
+    const rounds = D.categories.filter(playable);
+    const played = rounds.filter((c) => c.played).length;
+    const B = (a, text, cls = 'go') => `<button class="btn big ${cls}" data-a="ctl" data-v="${a}">${text}</button>`;
+    const main = {
+      off: B('lobby', 'Abrir sala de espera'),
+      lobby: next ? B('start', `Lanzar ronda: ${esc(next.name)}`) : '<p class="muted">No hay categorías listas: necesitan estar visibles y tener al menos 2 nominados.</p>',
+      round: B('lock', 'Cerrar votación', '') + B('reveal', 'Cerrar y revelar resultado'),
+      locked: B('reveal', 'Revelar resultado'),
+      reveal: next ? B('next', `Siguiente ronda: ${esc(next.name)}`) : B('final', 'Ir a la final con los ganadores'),
+      final: B('lobby', 'Volver a la sala de espera', ''),
+    }[D.phase];
+    const live = cur && ['round', 'locked', 'reveal'].includes(D.phase);
+    const voted = live ? cur.total : 0, here = Math.max(D.connected, voted);
+    const top = live ? Math.max(0, ...cur.nominees.map((n) => n.votes)) : 0;
+    return `<div class="status ${D.phase}"><b>${label}</b><span>${desc}</span></div>
+    <div class="btns">${main}</div>
+    <div class="btns sec">
+      ${D.phase !== 'off' ? '<button class="btn sm" data-a="ctl" data-v="off">Pantalla de bienvenida</button>' : ''}
+      ${!['off', 'final'].includes(D.phase) ? '<button class="btn sm" data-a="ctl" data-v="final">Ir a la final</button>' : ''}
+      <a class="btn sm" href="/pantalla" target="_blank" rel="noopener">Abrir pantalla grande</a>
     </div>
+    ${live ? `<div class="card cadm livecard"><div class="top"><h3>${esc(cur.name)} <span class="muted">· ronda ${rounds.findIndex((c) => c.id === cur.id) + 1} de ${rounds.length}</span></h3>
+      ${D.phase === 'round' ? (D.roundEnds ? `<b class="cd" data-end="${D.roundEnds}">${mmss(D.roundEnds - (Date.now() + offset))}</b>` : '<b class="cd">Sin límite</b>') : ''}</div>
+      <p class="muted"><b>${voted}</b> de ${here} conectados han votado</p>
+      ${cur.nominees.map((n) => { const pct = voted ? Math.round((n.votes / voted) * 1000) / 10 : 0; return `
+        <div class="rrow ${top > 0 && n.votes === top ? 'lead' : ''}"><div class="rtop"><span class="rn">${esc(n.name)}</span><span class="rv"><b>${n.votes}</b> · ${pct}%</span></div>
+        <div class="bar"><i style="width:${pct}%"></i></div></div>`; }).join('')}</div>` : ''}
     <div class="stats">
-      <div class="stat"><b>${D.totalVotes}</b><span>Votos</span></div>
-      <div class="stat"><b>${D.voters}</b><span>Han votado</span></div>
-      <div class="stat"><b>${D.connected}</b><span>Conectados</span></div>
+      <div class="stat"><b>${D.connected}</b><span>Conectados ahora</span></div>
+      <div class="stat"><b>${played}/${rounds.length}</b><span>Rondas jugadas</span></div>
+      <div class="stat"><b>${D.totalVotes}</b><span>Votos totales</span></div>
+    </div>
+    <div class="card cadm"><h3>Rondas</h3>
+      ${D.categories.map((c, i) => `<div class="rnd ${c.id === D.roundCat && ['round', 'locked', 'reveal'].includes(D.phase) ? 'cur' : ''}">
+        <span class="no">${String(i + 1).padStart(2, '0')}</span><span class="nm">${esc(c.name)}</span>
+        <span class="chip">${c.id === D.roundCat && D.phase === 'round' ? 'Votando' : c.played ? 'Jugada' : !c.active ? 'Oculta' : c.nominees.length < 2 ? 'Faltan nominados' : 'Pendiente'}</span>
+        <button class="btn sm" data-a="startcat" data-id="${c.id}" ${playable(c) ? '' : 'disabled'}>${c.played ? 'Repetir' : 'Lanzar esta'}</button></div>`).join('') || '<p class="muted">Aún no hay categorías.</p>'}
     </div>
     <div class="grid2">
       <div class="card"><h3>Código QR de participación</h3>
         <img class="qr" src="/api/admin/qr.svg?v=${encodeURIComponent(D.publicUrl)}" alt="QR">
         <div class="url"><input type="text" aria-label="URL pública" id="purl" value="${esc(D.publicUrl)}"><button class="btn sm" data-a="copy">Copiar</button></div>
         <div class="url"><button class="btn sm" data-a="saveurl">Guardar URL</button><a class="btn sm" href="${esc(D.publicUrl)}/" target="_blank" rel="noopener">Abrir página</a></div>
-        <p class="muted">El QR es permanente: no cambia al activar o desactivar la gala. Si cambias la URL, hay que volver a imprimir/proyectar el QR.</p>
+        <p class="muted">El QR es permanente: no cambia entre rondas. Si cambias la URL, hay que volver a imprimir/proyectar el QR.</p>
       </div>
-      <div class="card"><h3>Opciones</h3>
-        <label class="chk"><input type="checkbox" data-a="allowchange" ${D.allowChange ? 'checked' : ''}> Permitir que los participantes cambien su voto</label>
-        <p class="muted">Desactivado por defecto: un voto confirmado no se puede modificar.</p>
+      <div class="card"><h3>Opciones de ronda</h3>
+        <label class="fl" for="secs">Tiempo por ronda (segundos, 0 = sin límite)</label>
+        <div class="url"><input type="text" inputmode="numeric" id="secs" value="${D.roundSeconds}" maxlength="3"><button class="btn sm go" data-a="savesecs">Guardar</button></div>
+        <label class="chk"><input type="checkbox" data-a="allowchange" ${D.allowChange ? 'checked' : ''}> Permitir cambiar el voto mientras la ronda esté abierta</label>
+        <p class="muted">Cuando acaba el tiempo, el servidor cierra solo la votación y el resultado queda oculto hasta que pulses "Revelar".</p>
         <p class="muted">Esta página no hace falta tenerla abierta: el estado vive en el servidor.</p>
       </div></div>`;
   }
@@ -121,11 +157,27 @@
               <button class="btn sm" data-a="nomup" ${j === 0 ? 'disabled' : ''}>Subir</button>
               <button class="btn sm" data-a="nomdown" ${j === c.nominees.length - 1 ? 'disabled' : ''}>Bajar</button>
               ${n.photo ? '<button class="btn sm" data-a="rmphoto">Quitar foto</button>' : ''}
+              ${D.people.some((p) => p.name.toLowerCase() === n.name.toLowerCase() && p.photo === n.photo) ? '' : '<button class="btn sm" data-a="tolib">Guardar en biblioteca</button>'}
               <button class="btn sm danger" data-a="delnom">Eliminar</button></div></div>`).join('')}
+          ${c.nominees.length < 4 && D.people.some((p) => !c.nominees.some((n) => n.name.toLowerCase() === p.name.toLowerCase()))
+            ? `<div class="nrow add"><select aria-label="Añadir desde la biblioteca" data-f="addperson">${D.people.filter((p) => !c.nominees.some((n) => n.name.toLowerCase() === p.name.toLowerCase())).map((p) => `<option value="${p.id}">${esc(p.name)}${p.photo ? '' : ' (sin foto)'}</option>`).join('')}</select><button class="btn sm go" data-a="addfromlib">Añadir de la biblioteca</button></div>` : ''}
           ${c.nominees.length < 4
             ? `<div class="nrow add"><input type="text" aria-label="Nuevo nominado" data-f="addnom" placeholder="Nuevo nominado (${c.nominees.length}/4)" maxlength="60"><button class="btn sm go" data-a="addnom">Añadir</button></div>`
             : '<p class="muted" style="margin:4px 0 0">Máximo de 4 nominados alcanzado.</p>'}
         </div></div>`).join('') || '<p class="muted">Aún no hay categorías.</p>'}`;
+  }
+
+  function peopleView() {
+    return `<div class="card cadm"><h3>Biblioteca de personas</h3>
+      <p class="muted">Guarda a cada persona con su foto una sola vez y úsala en cualquier categoría o en futuras galas.</p>
+      <div class="url"><input type="text" aria-label="Nombre de la persona" id="newperson" placeholder="Nombre y apellidos" maxlength="60"><button class="btn go" data-a="addperson">Añadir persona</button></div></div>
+      <div class="noms">${D.people.map((p) => `
+        <div class="nrow" data-person="${p.id}">
+          <button class="th" data-a="pphoto" aria-label="Cambiar foto de ${esc(p.name)}">${p.photo ? `<img src="${esc(p.photo)}" alt="" style="width:100%;height:100%;object-fit:cover">` : `<span class="ini">${esc(p.name.slice(0, 1).toUpperCase())}</span>`}</button>
+          <input type="text" aria-label="Nombre de la persona" data-f="pname" value="${esc(p.name)}" maxlength="60">
+          <div class="acts"><button class="btn sm go" data-a="savep">Guardar nombre</button>
+            ${p.photo ? '<button class="btn sm" data-a="rmpphoto">Quitar foto</button>' : ''}
+            <button class="btn sm danger" data-a="delp">Eliminar</button></div></div>`).join('') || '<p class="muted">Todavía no hay personas guardadas. Añádelas aquí o con "Guardar en biblioteca" desde un nominado.</p>'}</div>`;
   }
 
   function resultsView() {
@@ -173,20 +225,58 @@
   root.addEventListener('click', (e) => {
     const el = e.target.closest('[data-a]');
     if (!el || el.disabled || el.tagName === 'INPUT') return;
-    const a = el.dataset.a, card = cardOf(el), row = el.closest('[data-nom]');
-    const cid = card && Number(card.dataset.cat), nid = row && Number(row.dataset.nom);
+    const a = el.dataset.a, card = cardOf(el), row = el.closest('[data-nom]'), prow = el.closest('[data-person]');
+    const cid = card && Number(card.dataset.cat), nid = row && Number(row.dataset.nom), pid = prow && Number(prow.dataset.person);
     act(async () => {
       switch (a) {
         case 'tab': tab = el.dataset.v; LS.set('adm_tab', tab); shell(); break;
         case 'logout': await api('/api/admin/logout', 'POST', {}); loggedIn = false; renderLogin(); break;
-        case 'gala': {
+        case 'ctl': {
           const v = el.dataset.v;
-          if (v === 'off' && !confirm('¿Desactivar la gala? Los participantes volverán a ver la pantalla de bienvenida y no podrán votar.')) return;
-          if (v === 'closed' && !confirm('¿Cerrar las votaciones? Nadie podrá votar más y todos verán los resultados.')) return;
-          await api('/api/admin/gala', 'POST', { status: v });
+          if (v === 'off' && !confirm('¿Volver a la pantalla de bienvenida? Los participantes no podrán votar.')) return;
+          if (v === 'final' && !confirm('¿Ir a la final? Todos verán la lista de ganadores.')) return;
+          await api('/api/admin/gala', 'POST', { action: v });
           await reload();
           break;
         }
+        case 'startcat': {
+          const c = D.categories.find((x) => x.id === Number(el.dataset.id));
+          if (D.phase === 'round' && !confirm('Hay una votación abierta. ¿Cerrarla y lanzar "' + c.name + '"?')) return;
+          if (c.played && !confirm('"' + c.name + '" ya se jugó y tiene ' + c.total + ' votos. ¿Repetir la ronda? Los votos actuales se mantienen.')) return;
+          await api('/api/admin/gala', 'POST', { action: 'start', categoryId: c.id });
+          await reload();
+          break;
+        }
+        case 'savesecs': {
+          const n = Number($('#secs').value.trim());
+          await api('/api/admin/gala', 'POST', { roundSeconds: n });
+          await reload();
+          toast('Tiempo guardado', true);
+          break;
+        }
+        case 'addfromlib': {
+          const sel = $('[data-f=addperson]', card);
+          await saveCard(card);
+          await api(`/api/admin/categories/${cid}/nominees`, 'POST', { personId: Number(sel.value) });
+          await reload();
+          break;
+        }
+        case 'tolib': await saveCard(card); await api(`/api/admin/nominees/${nid}/save-person`, 'POST', {}); await reload(); toast('Guardado en la biblioteca', true); break;
+        case 'addperson': {
+          const name = $('#newperson').value.trim();
+          if (!name) return toast('Escribe un nombre');
+          await api('/api/admin/people', 'POST', { name });
+          await reload();
+          break;
+        }
+        case 'savep': await api('/api/admin/people/' + pid, 'PUT', { name: $('[data-f=pname]', prow).value }); await reload(); toast('Guardado', true); break;
+        case 'pphoto': pendingPerson = pid; pendingNominee = null; $('#file').value = ''; $('#file').click(); break;
+        case 'rmpphoto': await api(`/api/admin/people/${pid}/photo`, 'DELETE'); await reload(); break;
+        case 'delp':
+          if (!confirm('¿Eliminar esta persona de la biblioteca? Los nominados ya creados con ella no se borran.')) return;
+          await api('/api/admin/people/' + pid, 'DELETE');
+          await reload();
+          break;
         case 'copy': await navigator.clipboard.writeText($('#purl').value); toast('URL copiada', true); break;
         case 'saveurl': await api('/api/admin/settings', 'POST', { publicUrl: $('#purl').value.trim() }); await reload(); toast('URL guardada', true); break;
         case 'addcat': {
@@ -241,7 +331,7 @@
           await reload();
           break;
         }
-        case 'photo': await saveCard(card); pendingNominee = nid; $('#file').value = ''; $('#file').click(); break;
+        case 'photo': await saveCard(card); pendingPerson = null; pendingNominee = nid; $('#file').value = ''; $('#file').click(); break;
         case 'rmphoto': await api(`/api/admin/nominees/${nid}/photo`, 'DELETE'); await reload(); break;
         case 'resetcat': {
           const c = D.categories.find((x) => x.id === cid);
@@ -279,10 +369,10 @@
   }
   async function onFile(e) {
     const f = e.target.files[0];
-    if (!f || !pendingNominee) return;
+    if (!f || !(pendingNominee || pendingPerson)) return;
     act(async () => {
       const blob = await shrink(f);
-      await api(`/api/admin/nominees/${pendingNominee}/photo`, 'POST', undefined, blob);
+      await api(pendingPerson ? `/api/admin/people/${pendingPerson}/photo` : `/api/admin/nominees/${pendingNominee}/photo`, 'POST', undefined, blob);
       await reload();
     }, 'Foto actualizada');
   }
@@ -292,7 +382,7 @@
     if (!loggedIn) return;
     try {
       await load();
-      if (tab === 'cats') return;                       // no pisar ediciones en curso
+      if (tab === 'cats' || tab === 'people') return; // no pisar ediciones en curso
       if (tab === 'gala' && root.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
       renderTab();
     } catch {}
@@ -301,8 +391,9 @@
     await load();
     shell();
     if (!start.es) {
-      start.es = new EventSource('/api/events');
+      start.es = new EventSource('/api/events?host=1'); // el admin no cuenta como participante
       start.es.addEventListener('v', refreshLive);
+      setInterval(() => document.querySelectorAll('.cd[data-end]').forEach((el) => { el.textContent = mmss(Number(el.dataset.end) - (Date.now() + offset)); }), 250);
       setInterval(refreshLive, 4000);
     }
   }

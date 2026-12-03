@@ -1,0 +1,180 @@
+(() => {
+  'use strict';
+  const app = document.getElementById('app');
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const plural = (n, a, b) => (n === 1 ? a : b);
+  const st = (i) => `style="--i:${i}"`;
+  const initials = (n) => n.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const avatar = (n) => (n.photo ? `<img src="${esc(n.photo)}" alt="">` : `<span class="ini">${esc(initials(n.name))}</span>`);
+
+  let S = null, lastHtml = '', lastKind = '', offset = 0, ok = true;
+  const prevW = {}, prevV = {}, fired = new Set(), timerTotal = {};
+
+  const TROPHY = `<span class="trophy-wrap"><svg class="trophy" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path pathLength="1" d="M36 14h48v30c0 17-11 30-24 30S36 61 36 44z"/><path pathLength="1" d="M36 22H20c0 18 7 29 20 32M84 22h16c0 18-7 29-20 32"/><path pathLength="1" d="M54 74h12v16H54zM40 90h40l5 16H35z"/></svg></span>`;
+  const LOCK = `<span class="trophy-wrap"><svg class="trophy" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path pathLength="1" d="M30 54h60v46H30z"/><path pathLength="1" d="M42 54V40a18 18 0 0136 0v14"/><path pathLength="1" d="M60 70v12"/></svg></span>`;
+  const CROWN = `<svg viewBox="0 0 64 40" width="44" height="28" fill="currentColor"><path d="M4 10l14 12L32 4l14 18 14-12-6 28H10z"/></svg>`;
+  const EMBLEM = `<div class="emblem"><span class="ring"></span><img src="/logo.jpg" alt="Tarraco Import Export" width="118" height="121"></div>`;
+  const DOTS = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+
+  async function refresh() {
+    try {
+      const r = await fetch('/api/screen', { cache: 'no-store' });
+      if (!r.ok) throw new Error();
+      S = await r.json();
+      offset = S.now - Date.now();
+      ok = true;
+    } catch { ok = false; }
+    render();
+  }
+
+  const welcomeView = () => `<div class="sc welcome"><div class="stag" ${st(0)}>${EMBLEM}</div>
+    <p class="presents stag" ${st(1)}>Tarraco Import Export</p>
+    <h1 class="metal stag" ${st(2)}>TARRACO<br>AWARDS</h1>
+    <div class="stag" ${st(3)}>${TROPHY}</div>
+    <p class="lead stag" ${st(5)}>¡Que empiece el espectáculo!</p></div>`;
+
+  const lobbyView = () => `<div class="sc lobby">
+    <div class="left"><div class="stag" ${st(0)}>${EMBLEM}</div>
+      <h1 class="metal stag" ${st(1)}>TARRACO<br>AWARDS</h1>
+      <p class="lead stag" ${st(2)}>Escanea el QR con tu móvil para entrar</p>
+      <p class="url stag" ${st(3)}>${esc(S.joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</p></div>
+    <div class="right"><div class="qrbox stag" ${st(2)}><img src="/api/qr.svg" alt="Código QR para entrar"></div>
+      <div class="count stag" ${st(3)} data-v="${S.present}" role="status">${prevV.present ?? 0}</div>
+      <p class="count-l stag" ${st(4)}>${plural(S.present, 'persona conectada', 'personas conectadas')}</p></div></div>`;
+
+  const timerHtml = (r) => (r.endsAt
+    ? `<div class="timer" data-end="${r.endsAt}"><span class="tn">--</span><span class="tbar"><i></i></span></div>` : '');
+
+  function roundView() {
+    const r = S.round, p = r.progress, pct = p.present ? Math.min(100, Math.round((p.voted / p.present) * 100)) : 0;
+    return `<div class="sc round">
+      <header><p class="kicker">Ronda ${r.index} de ${r.total}</p><h1 class="metal">${esc(r.category.name)}</h1>
+        ${r.category.description ? `<p class="desc">${esc(r.category.description)}</p>` : ''}</header>
+      <div class="stage"><div class="cards">${r.nominees.map((n, i) => `
+        <div class="card2" ${st(i)}><span class="pic">${avatar(n)}</span><span class="nm">${esc(n.name)}</span></div>`).join('')}</div></div>
+      <div class="foot">${timerHtml(r)}
+        <div class="vp" role="status"><p><b data-k="pv" data-v="${p.voted}">${prevV.pv ?? 0}</b> de ${p.present} ${plural(p.present, 'conectado ha votado', 'conectados han votado')}</p>
+          <span class="tbar"><i style="transform:scaleX(${pct / 100})"></i></span></div></div>
+    </div>`;
+  }
+
+  const lockedView = () => `<div class="sc locked"><div class="stag" ${st(0)}>${LOCK}</div>
+    <h1 class="metal stag" ${st(1)}>Votación cerrada</h1>
+    <p class="lead stag" ${st(2)}>${esc(S.round.category.name)}</p>
+    <p class="stag" ${st(3)} style="font-size:1.6rem">${S.round.progress.voted} ${plural(S.round.progress.voted, 'voto recibido', 'votos recibidos')}</p>
+    <p class="wait stag" ${st(4)}>Y el ganador es… ${DOTS}</p></div>`;
+
+  function revealView() {
+    const r = S.round, cat = r.category;
+    const list = r.nominees.slice().sort((a, b) => b.votes - a.votes);
+    const win = list.filter((n) => r.winners.includes(n.id)), rest = list.filter((n) => !r.winners.includes(n.id));
+    const tie = win.length > 1;
+    const row = (n, i) => `<li ${st(i)}><span class="rpic">${avatar(n)}</span>
+      <div><span class="rn">${esc(n.name)}</span> <span class="pct">${n.pct} %</span>
+        <div class="bar"><i data-k="${cat.id}-${n.id}" data-w="${n.pct}" style="width:${prevW[cat.id + '-' + n.id] || 0}%"></i></div></div>
+      <span class="big" data-k="${cat.id}-${n.id}" data-v="${n.votes}">${prevV[cat.id + '-' + n.id] ?? 0}</span></li>`;
+    if (!win.length) return `<div class="sc reveal solo"><p class="kicker">Resultado · Ronda ${r.index} de ${r.total}</p><h1 class="metal">${esc(cat.name)}</h1><p class="none">Nadie ha votado en esta ronda</p></div>`;
+    return `<div class="sc reveal">
+      <section class="hero-win ${tie ? 'tie' : ''}"><span class="rays" aria-hidden="true"></span>
+        <p class="kicker">Resultado · Ronda ${r.index} de ${r.total} · ${esc(cat.name)}</p>
+        <p class="win-kicker">${tie ? '¡Empate!' : '¡Y el ganador es…!'}</p>
+        <div class="win-pics">${win.map((n) => `<div class="wp"><span class="crown" aria-hidden="true">${CROWN}</span><span class="pic">${avatar(n)}</span></div>`).join('')}</div>
+        <h2 class="metal win-name">${win.map((n) => esc(n.name)).join(' <i>y</i> ')}</h2>
+        <p class="win-stat"><b data-k="w${cat.id}" data-v="${win[0].votes}">${prevV['w' + cat.id] ?? 0}</b> ${plural(win[0].votes, 'voto', 'votos')} · ${win[0].pct} %</p></section>
+      <div class="side"><h2>${rest.length ? 'El resto de nominados' : ''}</h2>
+        <ul class="res">${rest.map(row).join('')}</ul>
+        <p class="total">${r.votes} ${plural(r.votes, 'voto', 'votos')} en total</p></div></div>`;
+  }
+
+  function finalView() {
+    const w = S.winners || [];
+    return `<div class="sc fin"><div class="stag" ${st(0)}>${TROPHY}</div><h1 class="metal stag" ${st(1)}>Los ganadores</h1>
+      <ul class="wins">${w.map((x, i) => `<li class="stag" ${st(i + 2)}><span class="rpic">${x.winners[0] ? avatar(x.winners[0]) : ''}</span>
+        <div><span class="wk">${esc(x.category.name)}</span><b>${x.winners.length ? x.winners.map((n) => esc(n.name)).join(' y ') : 'Sin votos'}</b></div></li>`).join('')}</ul></div>`;
+  }
+
+  function render() {
+    let html, kind;
+    if (!S) { html = `<div class="sc"><p class="lead">${ok ? 'Cargando…' : 'Sin conexión con el servidor. Reintentando…'}</p></div>`; kind = 'load'; }
+    else if (S.phase === 'off') { html = welcomeView(); kind = 'off'; }
+    else if (S.phase === 'lobby') { html = lobbyView(); kind = 'lobby'; }
+    else if (S.phase === 'final') { html = finalView(); kind = 'final'; }
+    else if (S.phase === 'round') { html = roundView(); kind = 'round' + S.round.category.id + ':' + S.round.endsAt; }
+    else if (S.phase === 'locked') { html = lockedView(); kind = 'locked' + S.round.category.id; }
+    else { html = revealView(); kind = 'reveal' + S.round.category.id; }
+    if (html === lastHtml) return;
+    lastHtml = html;
+    app.innerHTML = html;
+    if (kind !== lastKind) {
+      lastKind = kind;
+      app.firstElementChild.classList.add('enter');
+      if (kind === 'final') { fired.add(kind); confetti(220); }
+      else if (kind.startsWith('reveal') && S.round.winners.length && !fired.has(kind)) { fired.add(kind); celebrate(); }
+    }
+    const bars = app.querySelectorAll('.bar i[data-w]');
+    if (bars.length) requestAnimationFrame(() => requestAnimationFrame(() => bars.forEach((b) => {
+      b.style.width = b.dataset.w + '%';
+      prevW[b.dataset.k] = Number(b.dataset.w);
+    })));
+    app.querySelectorAll('[data-v]').forEach((el) => {
+      const to = Number(el.dataset.v), from = Number(el.textContent) || 0, k = el.dataset.k || 'present';
+      prevV[k] = to;
+      if (from === to) return;
+      const t0 = performance.now(), dur = 900;
+      const tick = (t) => {
+        const p = Math.min(1, (t - t0) / dur);
+        el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3)));
+        if (p < 1) requestAnimationFrame(tick); else el.textContent = to;
+      };
+      requestAnimationFrame(tick);
+    });
+    tickTimer();
+  }
+
+  function tickTimer() {
+    const el = app.querySelector('.timer[data-end]');
+    if (!el) return;
+    const end = Number(el.dataset.end), left = Math.max(0, end - (Date.now() + offset));
+    const tot = (timerTotal[end] ||= Math.max(left, 1000));
+    el.querySelector('.tn').textContent = Math.ceil(left / 1000);
+    el.querySelector('.tbar i').style.transform = `scaleX(${Math.min(1, left / tot)})`;
+    el.classList.toggle('low', left <= 5000);
+  }
+  setInterval(tickTimer, 250);
+
+  function confetti(n = 80) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const fx = document.getElementById('fx');
+    const colors = ['#008996', '#ffffff', '#7ed3dc', '#c3d3dc', '#284559'];
+    for (let i = 0; i < n; i++) {
+      const p = document.createElement('i');
+      p.style.left = Math.random() * 100 + '%';
+      p.style.background = colors[i % colors.length];
+      p.style.setProperty('--dx', (Math.random() * 240 - 120) + 'px');
+      p.style.setProperty('--rot', (Math.random() * 900 - 450) + 'deg');
+      p.style.animationDuration = 2.6 + Math.random() * 2.4 + 's';
+      p.style.animationDelay = Math.random() * 0.6 + 's';
+      fx.appendChild(p);
+      setTimeout(() => p.remove(), 6000);
+    }
+  }
+  function celebrate() {
+    setTimeout(() => { const fl = document.createElement('div'); fl.className = 'flash'; document.body.appendChild(fl); setTimeout(() => fl.remove(), 1200); confetti(180); }, 450);
+    setTimeout(() => confetti(140), 1600);
+    setTimeout(() => confetti(100), 3000);
+  }
+
+  const aur = document.querySelector('.aurora');
+  if (aur) for (let i = 0; i < 24; i++) {
+    const sp = document.createElement('i');
+    sp.className = 'sp';
+    sp.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;top:' + (Math.random() * 100).toFixed(1) + '%;--s:' + (3 + Math.random() * 4).toFixed(1) + 'px;--d:' + (3 + Math.random() * 5).toFixed(1) + 's;--dl:' + (-Math.random() * 8).toFixed(1) + 's';
+    aur.appendChild(sp);
+  }
+  refresh();
+  setInterval(refresh, 2000);
+  if ('EventSource' in window) {
+    const es = new EventSource('/api/events?host=1'); // la pantalla no cuenta como participante
+    es.addEventListener('v', (e) => { if (!S || String(S.version) !== e.data) refresh(); });
+  }
+})();
