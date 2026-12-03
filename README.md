@@ -19,7 +19,7 @@ Al arrancar imprime la URL de participantes, la de administración (`/admin`) y 
 | `DATA_DIR` | Dónde guardar BD, fotos y copias (por defecto `./data`) |
 | `TRUST_PROXY=1` | Solo si va detrás de un proxy HTTPS (Nginx, Caddy…) |
 
-Datos de ejemplo opcionales: `npm run seed`. Pruebas: `npm test`.
+Carga de los 15 premios de la gala con sus nominados: `npm run seed` (se puede repetir: no duplica ni toca lo existente; edítalos en `seed.js` o en `/admin`). Pruebas: `npm test`.
 
 ## Cómo desplegarlo para la cena (elige una)
 
