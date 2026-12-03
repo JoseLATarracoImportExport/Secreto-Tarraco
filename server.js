@@ -12,6 +12,7 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+const DATABASE_URL = process.env.DATABASE_URL || '';
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 
@@ -19,6 +20,7 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 // ---------- Contraseña de admin ----------
 function loadAdminPassword() {
+  if (process.env.DATABASE_URL && !process.env.ADMIN_PASSWORD) { console.error('Con DATABASE_URL hay que definir ADMIN_PASSWORD (el disco del servidor es efímero).'); process.exit(1); }
   if (process.env.ADMIN_PASSWORD) return { pw: process.env.ADMIN_PASSWORD, src: 'variable ADMIN_PASSWORD' };
   const f = path.join(DATA_DIR, 'admin-password.txt');
   if (fs.existsSync(f)) return { pw: fs.readFileSync(f, 'utf8').trim(), src: f };
@@ -57,7 +59,7 @@ function presentCount() {
   for (const [id, t] of seen) if (!live.has(id) && now - t < SEEN_MS) n++;
   return n;
 }
-const store = createStore(DATA_DIR, broadcast, presentCount);
+const store = await createStore({ databaseUrl: DATABASE_URL, dataDir: DATA_DIR }, broadcast, presentCount);
 let lastPresent = 0;
 setInterval(() => { // una sola difusión cada 1,5 s como máximo, solo cuando cambia el número de conectados
   const now = Date.now();
@@ -65,7 +67,7 @@ setInterval(() => { // una sola difusión cada 1,5 s como máximo, solo cuando c
   const n = presentCount();
   if (n !== lastPresent) { lastPresent = n; store.bump(); }
 }, 1500).unref();
-setInterval(() => store.tick(), 500).unref(); // cierra la votación al acabar la cuenta atrás
+setInterval(() => store.tick().catch((e) => console.error('tick', e.message)), 500).unref(); // cierra la votación al acabar la cuenta atrás
 setInterval(() => {
   for (const res of clients) { try { res.write(': ping\n\n'); } catch { clients.delete(res); } }
 }, 15000).unref();
@@ -76,7 +78,7 @@ function lanUrl() {
     for (const i of list || []) if (i.family === 'IPv4' && !i.internal) return `http://${i.address}:${PORT}`;
   return `http://localhost:${PORT}`;
 }
-const publicUrl = () => process.env.PUBLIC_URL?.replace(/\/$/, '') || store.getSetting('public_url') || lanUrl();
+const publicUrl = async () => process.env.PUBLIC_URL?.replace(/\/$/, '') || (await store.getSetting('public_url')) || lanUrl();
 
 const SEC_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -157,10 +159,14 @@ const route = (method, pattern, handler, admin = false) => {
   routes.push({ method, re, keys, handler, admin });
 };
 
-route('GET', '/api/state', (req, res) => {
+route('GET', '/api/health', async (req, res) => {
+  await store.ping();
+  json(res, 200, { ok: true, db: store.kind });
+});
+route('GET', '/api/state', async (req, res) => {
   const id = identify(req, res);
   touch(id);
-  json(res, 200, { ...store.publicState(id), voterId: id });
+  json(res, 200, { ...(await store.publicState(id)), voterId: id });
 });
 // Pantalla grande del proyector: mismo estado público (sin conteos mientras se vota) y sin identidad.
 // Aviso al cerrar la pestaña (sendBeacon): deja de contar sin esperar al margen
@@ -171,16 +177,16 @@ route('POST', '/api/bye', (req, res) => {
   res.writeHead(204, SEC_HEADERS);
   res.end();
 });
-route('GET', '/api/screen', (req, res) =>
-  json(res, 200, { ...store.publicState(null), joinUrl: publicUrl() + '/' }));
+route('GET', '/api/screen', async (req, res) =>
+  json(res, 200, { ...(await store.publicState(null)), joinUrl: (await publicUrl()) + '/' }));
 route('GET', '/api/qr.svg', async (req, res) => {
-  const svg = await QRCode.toString(publicUrl() + '/', { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+  const svg = await QRCode.toString((await publicUrl()) + '/', { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
   send(res, 200, svg, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' });
 });
 route('POST', '/api/vote', async (req, res) => {
   const id = identify(req, res);
   const b = await readJson(req);
-  json(res, 200, store.castVote(id, int(b.categoryId, 'Categoría'), int(b.nomineeId, 'Nominado')));
+  json(res, 200, await store.castVote(id, int(b.categoryId, 'Categoría'), int(b.nomineeId, 'Nominado')));
 });
 route('GET', '/api/events', (req, res) => {
   if (clients.size >= 1000) return json(res, 503, { error: 'Demasiadas conexiones.' });
@@ -212,19 +218,19 @@ route('POST', '/api/admin/login', async (req, res) => {
     throw new HttpError(401, 'Contraseña incorrecta.');
   }
   attempts.delete(ip);
-  setCookie(req, res, 'adm', store.createSession(), { maxAge: 7 * 24 * 3600, sameSite: 'Strict' });
+  setCookie(req, res, 'adm', await store.createSession(), { maxAge: 7 * 24 * 3600, sameSite: 'Strict' });
   json(res, 200, { ok: true });
 });
-route('POST', '/api/admin/logout', (req, res) => {
-  store.deleteSession(cookies(req).adm);
+route('POST', '/api/admin/logout', async (req, res) => {
+  await store.deleteSession(cookies(req).adm);
   setCookie(req, res, 'adm', '', { maxAge: 0, sameSite: 'Strict' });
   json(res, 200, { ok: true });
 });
-route('GET', '/api/admin/overview', (req, res) =>
-  json(res, 200, { ...store.overview(), publicUrl: publicUrl(), connected: presentCount() }), true);
+route('GET', '/api/admin/overview', async (req, res) =>
+  json(res, 200, { ...(await store.overview()), publicUrl: await publicUrl(), connected: presentCount() }), true);
 route('POST', '/api/admin/gala', async (req, res) => {
   const b = await readJson(req);
-  store.control({
+  await store.control({
     action: b.action,
     categoryId: b.categoryId === undefined ? undefined : int(b.categoryId, 'Categoría'),
     seconds: b.seconds, roundSeconds: b.roundSeconds,
@@ -234,43 +240,43 @@ route('POST', '/api/admin/gala', async (req, res) => {
 }, true);
 route('POST', '/api/admin/settings', async (req, res) => {
   const b = await readJson(req);
-  if (b.publicUrl !== undefined) store.setPublicUrl(b.publicUrl);
+  if (b.publicUrl !== undefined) await store.setPublicUrl(b.publicUrl);
   json(res, 200, { ok: true });
 }, true);
 route('GET', '/api/admin/qr.svg', async (req, res) => {
-  const svg = await QRCode.toString(publicUrl() + '/', { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+  const svg = await QRCode.toString((await publicUrl()) + '/', { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
   send(res, 200, svg, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' });
 }, true);
 route('POST', '/api/admin/categories', async (req, res) =>
-  json(res, 200, { id: store.createCategory(await readJson(req)) }), true);
+  json(res, 200, { id: await store.createCategory(await readJson(req)) }), true);
 route('POST', '/api/admin/categories/reorder', async (req, res) => {
-  store.reorderCategories((await readJson(req)).ids);
+  await store.reorderCategories((await readJson(req)).ids);
   json(res, 200, { ok: true });
 }, true);
 route('PUT', '/api/admin/categories/:id', async (req, res, p) => {
-  store.updateCategory(p.id, await readJson(req));
+  await store.updateCategory(p.id, await readJson(req));
   json(res, 200, { ok: true });
 }, true);
-route('DELETE', '/api/admin/categories/:id', (req, res, p) => {
-  store.deleteCategory(p.id);
+route('DELETE', '/api/admin/categories/:id', async (req, res, p) => {
+  await store.deleteCategory(p.id);
   json(res, 200, { ok: true });
 }, true);
 route('POST', '/api/admin/categories/:id/nominees', async (req, res, p) =>
-  json(res, 200, { id: store.createNominee(p.id, await readJson(req)) }), true);
+  json(res, 200, { id: await store.createNominee(p.id, await readJson(req)) }), true);
 route('POST', '/api/admin/categories/:id/nominees/reorder', async (req, res, p) => {
-  store.reorderNominees(p.id, (await readJson(req)).ids);
+  await store.reorderNominees(p.id, (await readJson(req)).ids);
   json(res, 200, { ok: true });
 }, true);
 route('PUT', '/api/admin/nominees/:id', async (req, res, p) => {
-  store.updateNominee(p.id, await readJson(req));
+  await store.updateNominee(p.id, await readJson(req));
   json(res, 200, { ok: true });
 }, true);
-route('DELETE', '/api/admin/nominees/:id', (req, res, p) => {
-  store.deleteNominee(p.id);
+route('DELETE', '/api/admin/nominees/:id', async (req, res, p) => {
+  await store.deleteNominee(p.id);
   json(res, 200, { ok: true });
 }, true);
-route('DELETE', '/api/admin/nominees/:id/photo', (req, res, p) => {
-  store.removePhoto(p.id);
+route('DELETE', '/api/admin/nominees/:id/photo', async (req, res, p) => {
+  await store.removePhoto(p.id);
   json(res, 200, { ok: true });
 }, true);
 async function readImage(req) {
@@ -284,36 +290,36 @@ async function readImage(req) {
 }
 route('POST', '/api/admin/nominees/:id/photo', async (req, res, p) => {
   const { buf, ext } = await readImage(req);
-  json(res, 200, { photo: store.setPhoto(p.id, buf, ext) });
+  json(res, 200, { photo: await store.setPhoto(p.id, buf, ext) });
 }, true);
 route('POST', '/api/admin/people', async (req, res) =>
-  json(res, 200, { id: store.createPerson(await readJson(req)) }), true);
+  json(res, 200, { id: await store.createPerson(await readJson(req)) }), true);
 route('PUT', '/api/admin/people/:id', async (req, res, p) => {
-  store.updatePerson(p.id, await readJson(req));
+  await store.updatePerson(p.id, await readJson(req));
   json(res, 200, { ok: true });
 }, true);
-route('DELETE', '/api/admin/people/:id', (req, res, p) => {
-  store.deletePerson(p.id);
+route('DELETE', '/api/admin/people/:id', async (req, res, p) => {
+  await store.deletePerson(p.id);
   json(res, 200, { ok: true });
 }, true);
-route('DELETE', '/api/admin/people/:id/photo', (req, res, p) => {
-  store.removePersonPhoto(p.id);
+route('DELETE', '/api/admin/people/:id/photo', async (req, res, p) => {
+  await store.removePersonPhoto(p.id);
   json(res, 200, { ok: true });
 }, true);
 route('POST', '/api/admin/people/:id/photo', async (req, res, p) => {
   const { buf, ext } = await readImage(req);
-  json(res, 200, { photo: store.setPersonPhoto(p.id, buf, ext) });
+  json(res, 200, { photo: await store.setPersonPhoto(p.id, buf, ext) });
 }, true);
-route('POST', '/api/admin/nominees/:id/save-person', (req, res, p) =>
-  json(res, 200, { id: store.personFromNominee(p.id) }), true);
+route('POST', '/api/admin/nominees/:id/save-person', async (req, res, p) =>
+  json(res, 200, { id: await store.personFromNominee(p.id) }), true);
 route('POST', '/api/admin/reset', async (req, res) => {
   const b = await readJson(req);
   if (b.confirm !== 'REINICIAR') throw new HttpError(400, 'Falta la confirmación.');
-  json(res, 200, { deleted: store.resetVotes(b.categoryId == null ? null : int(b.categoryId, 'Categoría')) });
+  json(res, 200, { deleted: await store.resetVotes(b.categoryId == null ? null : int(b.categoryId, 'Categoría')) });
 }, true);
-route('POST', '/api/admin/backup', (req, res) => json(res, 200, { file: store.backup('manual') }), true);
-route('GET', '/api/admin/export', (req, res) =>
-  send(res, 200, JSON.stringify(store.exportAll(), null, 2), {
+route('POST', '/api/admin/backup', async (req, res) => json(res, 200, { file: await store.backup('manual') }), true);
+route('GET', '/api/admin/export', async (req, res) =>
+  send(res, 200, JSON.stringify(await store.exportAll(), null, 2), {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Disposition': 'attachment; filename="tarraco-awards-resultados.json"',
     'Cache-Control': 'no-store',
@@ -330,7 +336,13 @@ async function serveStatic(req, res, pathname) {
   if (pathname === '/') rel = '/index.html';
   else if (pathname === '/admin') rel = '/admin.html';
   else if (pathname === '/pantalla') rel = '/screen.html';
-  else if (pathname.startsWith('/uploads/')) { root = path.join(DATA_DIR, 'uploads'); rel = pathname.slice(8); cache = 'public, max-age=31536000, immutable'; }
+  else if (pathname.startsWith('/uploads/')) {
+    let name;
+    try { name = decodeURIComponent(pathname.slice(9)).slice(0, 80); } catch { return send(res, 400, 'Bad request'); }
+    const f = await store.getFile(name);
+    if (!f) return send(res, 404, 'No encontrado');
+    return send(res, 200, f.data, { 'Content-Type': f.mime, 'Cache-Control': 'public, max-age=31536000, immutable' });
+  }
   let decoded;
   try { decoded = decodeURIComponent(rel); } catch { return send(res, 400, 'Bad request'); }
   const file = path.normalize(path.join(root, decoded));
@@ -355,7 +367,7 @@ const server = http.createServer(async (req, res) => {
       const o = req.headers.origin;
       if (o && new URL(o).host !== req.headers.host) throw new HttpError(403, 'Origen no permitido.');
     }
-    if (r.admin && !store.validSession(cookies(req).adm)) throw new HttpError(401, 'No autorizado.', 'unauthorized');
+    if (r.admin && !(await store.validSession(cookies(req).adm))) throw new HttpError(401, 'No autorizado.', 'unauthorized');
     const m = r.re.exec(pathname);
     const params = {};
     r.keys.forEach((k, i) => (params[k] = Number(m[i + 1])));
@@ -375,17 +387,17 @@ process.on('unhandledRejection', (e) => console.error('unhandledRejection', e));
 function shutdown() {
   console.log('Cerrando…');
   for (const res of clients) { try { res.end(); } catch {} }
-  server.close(() => { store.close(); process.exit(0); });
-  setTimeout(() => { store.close(); process.exit(0); }, 3000).unref();
+  server.close(() => store.close().finally(() => process.exit(0)));
+  setTimeout(() => process.exit(0), 4000).unref();
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
-server.listen(PORT, '0.0.0.0', () => {
+server.listen(PORT, '0.0.0.0', async () => {
   console.log('\n🏆  TARRACO AWARDS en marcha');
-  console.log(`    Participantes : ${publicUrl()}/`);
+  console.log(`    Participantes : ${await publicUrl()}/`);
   console.log(`    Administración: http://localhost:${PORT}/admin`);
   console.log(`    Pantalla grande: http://localhost:${PORT}/pantalla`);
   console.log(`    Contraseña    : ${ADMIN.pw}   (origen: ${ADMIN.src})`);
-  console.log(`    Datos         : ${DATA_DIR}\n`);
+  console.log(`    Datos         : ${DATABASE_URL ? 'Postgres (DATABASE_URL)' : store.kind + ' en ' + path.join(DATA_DIR, 'pgdata')}\n`);
 });

@@ -1,9 +1,8 @@
-// Capa de datos: SQLite (node:sqlite, síncrono => las escrituras se serializan solas)
-// + reglas de negocio. Todo lo crítico va en transacciones BEGIN IMMEDIATE.
-import { DatabaseSync } from 'node:sqlite';
+// Capa de datos sobre Postgres (Supabase en producción, PGlite en local) + reglas de negocio.
+// Los votos y los cambios de fase se serializan con bloqueos de fila: un voto toma un bloqueo compartido sobre la fila "phase"
+// y cualquier cambio de fase (abrir, cerrar, revelar) lo toma exclusivo, así que un voto nunca se cuela a medias.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
+import { openSql } from './sql.js';
 
 export class HttpError extends Error {
   constructor(status, message, code) {
@@ -18,10 +17,11 @@ export const MAX_NOMINEES = 4;
 export const PHASES = ['off', 'lobby', 'round', 'locked', 'reveal', 'final'];
 export const ACTIONS = ['off', 'lobby', 'start', 'next', 'lock', 'reveal', 'final'];
 
+const TABLES = ['settings', 'categories', 'people', 'nominees', 'votes', 'sessions', 'files', 'backups'];
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS categories(
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   name TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   position INTEGER NOT NULL DEFAULT 0,
@@ -29,13 +29,9 @@ CREATE TABLE IF NOT EXISTS categories(
   played INTEGER NOT NULL DEFAULT 0
 );
 -- Biblioteca de personas (nombre + foto) reutilizable en cualquier categoría o edición
-CREATE TABLE IF NOT EXISTS people(
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  photo TEXT
-);
+CREATE TABLE IF NOT EXISTS people(id SERIAL PRIMARY KEY, name TEXT NOT NULL, photo TEXT);
 CREATE TABLE IF NOT EXISTS nominees(
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   photo TEXT,
@@ -46,75 +42,97 @@ CREATE TABLE IF NOT EXISTS votes(
   voter TEXT NOT NULL,
   category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
   nominee_id INTEGER NOT NULL REFERENCES nominees(id) ON DELETE CASCADE,
-  created_at INTEGER NOT NULL,
+  created_at BIGINT NOT NULL,
   PRIMARY KEY(voter, category_id)
 );
 CREATE INDEX IF NOT EXISTS votes_nominee ON votes(nominee_id);
-CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, expires INTEGER NOT NULL);
-CREATE TRIGGER IF NOT EXISTS nominees_max BEFORE INSERT ON nominees
-WHEN (SELECT COUNT(*) FROM nominees WHERE category_id = NEW.category_id) >= ${MAX_NOMINEES}
-BEGIN SELECT RAISE(ABORT, 'MAX_NOMINEES'); END;
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, expires BIGINT NOT NULL);
+-- Fotos dentro de la base de datos: sobreviven a cualquier redespliegue (los discos de los hosts gratuitos son efímeros)
+CREATE TABLE IF NOT EXISTS files(name TEXT PRIMARY KEY, mime TEXT NOT NULL, data BYTEA NOT NULL);
+-- Copias automáticas (instantáneas JSON de toda la gala)
+CREATE TABLE IF NOT EXISTS backups(id SERIAL PRIMARY KEY, label TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), data JSONB NOT NULL);
+CREATE OR REPLACE FUNCTION nominees_max_chk() RETURNS trigger AS $f$
+BEGIN
+  IF (SELECT COUNT(*) FROM nominees WHERE category_id = NEW.category_id) >= ${MAX_NOMINEES} THEN RAISE EXCEPTION 'MAX_NOMINEES'; END IF;
+  RETURN NEW;
+END $f$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS nominees_max ON nominees;
+CREATE TRIGGER nominees_max BEFORE INSERT ON nominees FOR EACH ROW EXECUTE FUNCTION nominees_max_chk();
+-- En Supabase las tablas de "public" se exponen por su API REST: con RLS activado y sin políticas, nadie salvo nuestra conexión directa puede leerlas.
+${TABLES.map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
 `;
 
+const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
 const clean = (s, max) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const GRACE = 1500; // margen por latencia tras llegar la cuenta atrás a 0
 
-export function createStore(dataDir, onChange = () => {}, getPresent = () => 0) {
-  fs.mkdirSync(path.join(dataDir, 'uploads'), { recursive: true });
-  fs.mkdirSync(path.join(dataDir, 'backups'), { recursive: true });
-  const db = new DatabaseSync(path.join(dataDir, 'awards.db'));
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
-  db.exec(SCHEMA);
-  if (!db.prepare('PRAGMA table_info(categories)').all().some((c) => c.name === 'played'))
-    db.exec('ALTER TABLE categories ADD COLUMN played INTEGER NOT NULL DEFAULT 0');
+export async function createStore({ databaseUrl = '', dataDir }, onChange = () => {}, getPresent = () => 0) {
+  const db = await openSql({ url: databaseUrl, dataDir });
+  await db.tx(async (t) => { // el candado evita que dos instancias creen el esquema a la vez (p. ej. al solaparse dos despliegues)
+    await t.q('SELECT pg_advisory_xact_lock(727274)');
+    await t.exec(SCHEMA);
+  });
+  const { q } = db;
 
-  const cache = new Map();
-  const P = (sql) => cache.get(sql) ?? (cache.set(sql, db.prepare(sql)), cache.get(sql));
-  const getSetting = (k, d = null) => P('SELECT value FROM settings WHERE key=?').get(k)?.value ?? d;
-  const setSetting = (k, v) =>
-    P('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, String(v));
-  function tx(fn) {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const r = fn();
-      db.exec('COMMIT');
-      return r;
-    } catch (e) {
-      try { db.exec('ROLLBACK'); } catch {}
-      throw e;
-    }
-  }
+  const settingsOf = async (qq = q) => Object.fromEntries((await qq('SELECT key,value FROM settings')).map((r) => [r.key, r.value]));
+  const getSetting = async (k, d = null) => (await q('SELECT value FROM settings WHERE key=$1', [k]))[0]?.value ?? d;
+  const setSetting = (k, v, qq = q) =>
+    qq('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value', [k, String(v)]);
+  const num = (S, k) => Number(S[k]) || 0;
 
-  if (!getSetting('secret')) setSetting('secret', crypto.randomBytes(32).toString('hex'));
-  if (!getSetting('phase')) setSetting('phase', 'off');
-  if (!getSetting('allow_change')) setSetting('allow_change', '1');
-  if (!getSetting('round_seconds')) setSetting('round_seconds', '30');
-  const secret = getSetting('secret');
+  for (const [k, v] of [['secret', crypto.randomBytes(32).toString('hex')], ['phase', 'off'], ['allow_change', '1'], ['round_seconds', '30']])
+    await q('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING', [k, v]);
+  const secret = await getSetting('secret');
 
   let version = Date.now();
   const bump = () => { version++; onChange(version); };
   const voterHash = (id) => crypto.createHash('sha256').update(secret + ':' + id).digest('hex');
-  const uploadsDir = path.join(dataDir, 'uploads');
-  const rmPhoto = (p) => {
+
+  // ---------- Fotos (en la base de datos, con caché en memoria) ----------
+  const fileCache = new Map();
+  let fileBytes = 0;
+  async function getFile(name) {
+    if (!/^[\w.-]+$/.test(name)) return null;
+    const hit = fileCache.get(name);
+    if (hit) return hit;
+    const r = (await q('SELECT mime,data FROM files WHERE name=$1', [name]))[0];
+    if (!r) return null;
+    const f = { mime: r.mime, data: Buffer.from(r.data) };
+    if (fileBytes + f.data.length > 60e6) { fileCache.clear(); fileBytes = 0; }
+    fileCache.set(name, f);
+    fileBytes += f.data.length;
+    return f;
+  }
+  async function putFile(prefix, buf, ext) {
+    const name = `${prefix}-${crypto.randomBytes(5).toString('hex')}.${ext}`;
+    await q('INSERT INTO files(name,mime,data) VALUES($1,$2,$3)', [name, MIME[ext], buf]);
+    return name;
+  }
+  async function rmPhoto(p, qq = q) { // borra el fichero solo si ya no lo usa ningún nominado ni persona
     if (!p || !/^\/uploads\/[\w.-]+$/.test(p)) return;
-    const used = P('SELECT (SELECT COUNT(*) FROM nominees WHERE photo=?1) + (SELECT COUNT(*) FROM people WHERE photo=?1) n').get(p).n;
-    if (!used) fs.rmSync(path.join(uploadsDir, path.basename(p)), { force: true });
-  };
+    const used = (await qq('SELECT (SELECT COUNT(*) FROM nominees WHERE photo=$1)::int + (SELECT COUNT(*) FROM people WHERE photo=$1)::int AS n', [p]))[0].n;
+    if (used) return;
+    const name = p.slice(9);
+    await qq('DELETE FROM files WHERE name=$1', [name]);
+    const f = fileCache.get(name);
+    if (f) { fileBytes -= f.data.length; fileCache.delete(name); }
+  }
 
   // ---------- Rondas y participantes ----------
-  const GRACE = 1500; // margen por latencia tras llegar la cuenta atrás a 0
-  const num = (k) => Number(getSetting(k, '0')) || 0;
-  const playable = () => {
-    const n = new Map(P('SELECT category_id c, COUNT(*) n FROM nominees GROUP BY category_id').all().map((r) => [r.c, r.n]));
-    return P('SELECT id,name,description,played FROM categories WHERE active=1 ORDER BY position,id').all()
-      .filter((c) => (n.get(c.id) || 0) >= 2);
+  const playable = async (qq = q) =>
+    qq(`SELECT c.id,c.name,c.description,c.played FROM categories c
+        WHERE c.active=1 AND (SELECT COUNT(*) FROM nominees n WHERE n.category_id=c.id) >= 2
+        ORDER BY c.position,c.id`);
+  const nextUnplayed = async (S, qq = q) => {
+    const live = ['round', 'locked'].includes(S.phase) ? num(S, 'round_cat') : 0;
+    return (await playable(qq)).find((c) => !c.played && c.id !== live)?.id ?? null;
   };
-  const nextUnplayed = () => {
-    const live = ['round', 'locked'].includes(getSetting('phase')) ? num('round_cat') : 0;
-    return playable().find((c) => !c.played && c.id !== live)?.id ?? null;
-  };
-  function resultOf(catId) {
-    const counts = new Map(P('SELECT nominee_id n, COUNT(*) c FROM votes WHERE category_id=? GROUP BY nominee_id').all(catId).map((r) => [r.n, r.c]));
-    const list = P('SELECT id,name,photo FROM nominees WHERE category_id=? ORDER BY position,id').all(catId);
+  async function resultOf(catId) {
+    const [cs, list] = await Promise.all([
+      q('SELECT nominee_id AS n, COUNT(*)::int AS c FROM votes WHERE category_id=$1 GROUP BY nominee_id', [catId]),
+      q('SELECT id,name,photo FROM nominees WHERE category_id=$1 ORDER BY position,id', [catId]),
+    ]);
+    const counts = new Map(cs.map((r) => [r.n, r.c]));
     const total = list.reduce((s, n) => s + (counts.get(n.id) || 0), 0);
     const nominees = list.map((n) => {
       const votes = counts.get(n.id) || 0;
@@ -124,334 +142,395 @@ export function createStore(dataDir, onChange = () => {}, getPresent = () => 0) 
     return { total, nominees, winners: max ? nominees.filter((n) => n.votes === max).map((n) => n.id) : [] };
   }
 
-  // Estado visible para participantes y pantalla (voterId null = pantalla). Sin conteos mientras se vota.
-  function publicState(voterId) {
-    const phase = getSetting('phase');
+  // Parte común del estado (igual para todos los móviles): se calcula UNA vez por versión, aunque lleguen 50 peticiones a la vez.
+  let shared = { v: -1, p: null };
+  function sharedState() {
+    if (shared.v === version && shared.p) return shared.p;
+    const entry = { v: version, p: computeShared() };
+    shared = entry;
+    entry.p.catch(() => { if (shared === entry) shared = { v: -1, p: null }; });
+    return entry.p;
+  }
+  async function computeShared() {
+    const S = await settingsOf();
+    const phase = S.phase;
     const present = getPresent();
-    const base = { phase, version, now: Date.now(), allowChange: getSetting('allow_change') === '1', present };
-    if (phase === 'off') return base;
-    const list = playable();
-    if (phase === 'lobby') return { ...base, rounds: list.length };
+    const base = { phase, version, allowChange: S.allow_change === '1', present };
+    if (phase === 'off') return { state: base };
+    const list = await playable();
+    if (phase === 'lobby') return { state: { ...base, rounds: list.length } };
     if (phase === 'final') {
+      const played = list.filter((c) => c.played);
+      const rs = await Promise.all(played.map((c) => resultOf(c.id)));
       return {
-        ...base, rounds: list.length,
-        winners: list.filter((c) => c.played).map((c) => {
-          const r = resultOf(c.id);
-          return { category: { id: c.id, name: c.name }, total: r.total, winners: r.nominees.filter((n) => r.winners.includes(n.id)) };
-        }),
+        state: {
+          ...base, rounds: list.length,
+          winners: played.map((c, i) => ({
+            category: { id: c.id, name: c.name }, total: rs[i].total, winners: rs[i].nominees.filter((n) => rs[i].winners.includes(n.id)),
+          })),
+        },
       };
     }
-    const cid = num('round_cat');
-    const cat = list.find((c) => c.id === cid) ?? P('SELECT id,name,description FROM categories WHERE id=?').get(cid);
-    if (!cat) return { ...base, phase: 'lobby', rounds: list.length };
-    const r = resultOf(cid);
-    const mine = voterId
-      ? P('SELECT nominee_id n FROM votes WHERE voter=? AND category_id=?').get(voterHash(voterId), cid)?.n ?? null
-      : null;
+    const cid = num(S, 'round_cat');
+    const cat = list.find((c) => c.id === cid) ?? (await q('SELECT id,name,description FROM categories WHERE id=$1', [cid]))[0];
+    if (!cat) return { state: { ...base, phase: 'lobby', rounds: list.length } };
+    const r = await resultOf(cid);
     const reveal = phase === 'reveal';
     const round = {
       category: { id: cat.id, name: cat.name, description: cat.description },
       index: list.findIndex((c) => c.id === cid) + 1, total: list.length,
-      endsAt: num('round_ends'), voted: mine,
+      endsAt: num(S, 'round_ends'), voted: null,
       progress: { voted: r.total, present: Math.max(present, r.total) },
       nominees: r.nominees.map((n) => (reveal ? n : { id: n.id, name: n.name, photo: n.photo })),
     };
     if (reveal) { round.votes = r.total; round.winners = r.winners; }
-    return { ...base, round };
+    return { state: { ...base, round }, cid };
   }
 
-  function castVote(voterId, categoryId, nomineeId) {
+  // Estado visible para participantes y pantalla (voterId null = pantalla). Sin conteos mientras se vota.
+  async function publicState(voterId) {
+    const { state, cid } = await sharedState();
+    const present = getPresent(); // los conectados se leen siempre frescos (no dependen de la versión en caché)
+    const out = { ...state, now: Date.now(), present };
+    if (state.round) {
+      const mine = voterId
+        ? (await q('SELECT nominee_id AS n FROM votes WHERE voter=$1 AND category_id=$2', [voterHash(voterId), cid]))[0]?.n ?? null
+        : null;
+      out.round = { ...state.round, voted: mine, progress: { ...state.round.progress, present: Math.max(present, state.round.progress.voted) } };
+    }
+    return out;
+  }
+
+  async function castVote(voterId, categoryId, nomineeId) {
     const h = voterHash(voterId);
-    const result = tx(() => {
-      const phase = getSetting('phase');
-      const ends = num('round_ends');
-      if (['locked', 'reveal', 'final'].includes(phase) || (phase === 'round' && ends && Date.now() > ends + GRACE))
+    const result = await db.tx(async (t) => {
+      await t.q("SELECT 1 FROM settings WHERE key='phase' FOR SHARE"); // bloqueo compartido: un cambio de fase espera a los votos en curso
+      const S = await settingsOf(t.q);
+      const ends = num(S, 'round_ends');
+      if (['locked', 'reveal', 'final'].includes(S.phase) || (S.phase === 'round' && ends && Date.now() > ends + GRACE))
         throw new HttpError(403, 'La votación está cerrada.', 'closed');
-      if (phase !== 'round') throw new HttpError(403, 'La votación aún no ha empezado.', 'inactive');
-      if (categoryId !== num('round_cat')) throw new HttpError(409, 'Esa votación ya no está abierta.', 'wrong_round');
-      const nom = P('SELECT category_id FROM nominees WHERE id=?').get(nomineeId);
+      if (S.phase !== 'round') throw new HttpError(403, 'La votación aún no ha empezado.', 'inactive');
+      if (categoryId !== num(S, 'round_cat')) throw new HttpError(409, 'Esa votación ya no está abierta.', 'wrong_round');
+      const nom = (await t.q('SELECT category_id FROM nominees WHERE id=$1', [nomineeId]))[0];
       if (!nom || nom.category_id !== categoryId) throw new HttpError(400, 'Nominado no válido.', 'bad_nominee');
-      const prev = P('SELECT nominee_id n FROM votes WHERE voter=? AND category_id=?').get(h, categoryId);
-      if (prev) {
-        if (prev.n === nomineeId) return { already: true }; // reintento idempotente
-        if (getSetting('allow_change') !== '1')
-          throw new HttpError(409, 'Ya has votado en esta categoría.', 'already_voted');
-        P('UPDATE votes SET nominee_id=?, created_at=? WHERE voter=? AND category_id=?').run(nomineeId, Date.now(), h, categoryId);
-        return { changed: true };
+      let prev = (await t.q('SELECT nominee_id AS n FROM votes WHERE voter=$1 AND category_id=$2', [h, categoryId]))[0];
+      if (!prev) {
+        const ins = await t.q('INSERT INTO votes(voter,category_id,nominee_id,created_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING', [h, categoryId, nomineeId, Date.now()]);
+        if (ins.count) return {};
+        prev = (await t.q('SELECT nominee_id AS n FROM votes WHERE voter=$1 AND category_id=$2', [h, categoryId]))[0]; // dos peticiones a la vez del mismo dispositivo
+        if (!prev) return {};
       }
-      P('INSERT INTO votes(voter,category_id,nominee_id,created_at) VALUES(?,?,?,?)').run(h, categoryId, nomineeId, Date.now());
-      return {};
+      if (prev.n === nomineeId) return { already: true }; // reintento idempotente
+      if (S.allow_change !== '1') throw new HttpError(409, 'Ya has votado en esta categoría.', 'already_voted');
+      await t.q('UPDATE votes SET nominee_id=$1, created_at=$2 WHERE voter=$3 AND category_id=$4', [nomineeId, Date.now(), h, categoryId]);
+      return { changed: true };
     });
     if (!result.already) bump();
     return { ok: true, ...result };
   }
 
   // ---------- Admin ----------
-  function overview() {
-    const counts = new Map(P('SELECT nominee_id n, COUNT(*) c FROM votes GROUP BY nominee_id').all().map((r) => [r.n, r.c]));
-    const cats = P('SELECT id,name,description,position,active,played FROM categories ORDER BY position,id').all();
-    const noms = P('SELECT id,category_id,name,photo,position FROM nominees ORDER BY position,id').all();
+  async function overview() {
+    const [S, cs, cats, noms, people, tot, st] = await Promise.all([
+      settingsOf(),
+      q('SELECT nominee_id AS n, COUNT(*)::int AS c FROM votes GROUP BY nominee_id'),
+      q('SELECT id,name,description,position,active,played FROM categories ORDER BY position,id'),
+      q('SELECT id,category_id,name,photo,position FROM nominees ORDER BY position,id'),
+      q('SELECT id,name,photo FROM people ORDER BY lower(name),id'),
+      q('SELECT COUNT(*)::int AS c, COUNT(DISTINCT voter)::int AS v FROM votes'),
+      q('SELECT (SELECT COUNT(*) FROM files)::int AS photos, (SELECT COUNT(*) FROM backups)::int AS backups'),
+    ]);
+    const counts = new Map(cs.map((r) => [r.n, r.c]));
     const categories = cats.map((c) => {
       const nominees = noms.filter((n) => n.category_id === c.id).map((n) => ({ ...n, votes: counts.get(n.id) || 0 }));
       return { ...c, active: !!c.active, played: !!c.played, nominees, total: nominees.reduce((s, n) => s + n.votes, 0) };
     });
     return {
       now: Date.now(),
-      phase: getSetting('phase'),
-      roundCat: num('round_cat'),
-      roundEnds: num('round_ends'),
-      roundSeconds: Number(getSetting('round_seconds', '30')),
-      nextCategoryId: nextUnplayed(),
-      people: P('SELECT id,name,photo FROM people ORDER BY name COLLATE NOCASE,id').all(),
-      allowChange: getSetting('allow_change') === '1',
-      publicUrl: getSetting('public_url', ''),
-      totalVotes: P('SELECT COUNT(*) c FROM votes').get().c,
-      voters: P('SELECT COUNT(DISTINCT voter) c FROM votes').get().c,
+      phase: S.phase,
+      roundCat: num(S, 'round_cat'),
+      roundEnds: num(S, 'round_ends'),
+      roundSeconds: Number(S.round_seconds ?? 30),
+      nextCategoryId: await nextUnplayed(S),
+      people,
+      allowChange: S.allow_change === '1',
+      publicUrl: S.public_url || '',
+      totalVotes: tot[0].c,
+      voters: tot[0].v,
+      storage: { photos: st[0].photos, backups: st[0].backups },
       categories,
       version,
     };
   }
 
-  const nextPos = (table, where, arg) =>
-    (P(`SELECT COALESCE(MAX(position),-1)+1 p FROM ${table} ${where}`).get(...(arg === undefined ? [] : [arg])).p);
-  const catOr404 = (id) => {
-    const c = P('SELECT * FROM categories WHERE id=?').get(id);
+  const nextPos = async (table, where = '', arg) =>
+    (await q(`SELECT COALESCE(MAX(position),-1)+1 AS p FROM ${table} ${where}`, arg === undefined ? [] : [arg]))[0].p;
+  const catOr404 = async (id, qq = q) => {
+    const c = (await qq('SELECT * FROM categories WHERE id=$1', [id]))[0];
     if (!c) throw new HttpError(404, 'Categoría no encontrada.');
     return c;
   };
-  const nomOr404 = (id) => {
-    const n = P('SELECT * FROM nominees WHERE id=?').get(id);
+  const nomOr404 = async (id) => {
+    const n = (await q('SELECT * FROM nominees WHERE id=$1', [id]))[0];
     if (!n) throw new HttpError(404, 'Nominado no encontrado.');
     return n;
   };
-
-  const personOr404 = (id) => {
-    const p = P('SELECT * FROM people WHERE id=?').get(id);
+  const personOr404 = async (id) => {
+    const p = (await q('SELECT * FROM people WHERE id=$1', [id]))[0];
     if (!p) throw new HttpError(404, 'Persona no encontrada.');
     return p;
   };
+  const checkOrder = (ids, existing) => {
+    if (!Array.isArray(ids) || JSON.stringify(ids.map(Number).sort((a, b) => a - b)) !== JSON.stringify(existing.map((r) => r.id).sort((a, b) => a - b)))
+      throw new HttpError(400, 'Orden no válido.');
+  };
 
-  function backup(label = 'manual') {
-    const file = path.join(dataDir, 'backups', `awards-${new Date().toISOString().replace(/[:.]/g, '-')}-${label}.db`);
-    P('VACUUM INTO ?').run(file);
-    const all = fs.readdirSync(path.join(dataDir, 'backups')).filter((f) => f.endsWith('.db')).sort();
-    for (const f of all.slice(0, Math.max(0, all.length - 40))) fs.rmSync(path.join(dataDir, 'backups', f), { force: true });
-    return path.basename(file);
+  // Copia de seguridad: instantánea JSON de toda la gala (una sola sentencia = foto consistente). Se conservan las 40 últimas.
+  async function backup(label = 'manual') {
+    const id = (await q(
+      `INSERT INTO backups(label,data) SELECT $1, jsonb_build_object(
+         'settings', (SELECT COALESCE(jsonb_agg(s), '[]') FROM settings s WHERE key <> 'secret'),
+         'categories', (SELECT COALESCE(jsonb_agg(c), '[]') FROM categories c),
+         'nominees', (SELECT COALESCE(jsonb_agg(n), '[]') FROM nominees n),
+         'people', (SELECT COALESCE(jsonb_agg(p), '[]') FROM people p),
+         'votes', (SELECT COALESCE(jsonb_agg(v), '[]') FROM votes v)) RETURNING id`, [label]))[0].id;
+    await q('DELETE FROM backups WHERE id NOT IN (SELECT id FROM backups ORDER BY id DESC LIMIT 40)');
+    return `copia-${id}-${label}`;
   }
+  const safeBackup = async (label) => { try { await backup(label); } catch (e) { console.error('backup', e.message); } };
+
+  const validSeconds = (s) => Number.isInteger(s) && (s === 0 || (s >= 5 && s <= 600));
+  let ticking = false;
 
   const api = {
     publicState, castVote, overview, backup,
     version: () => version,
     bump,
     getSetting,
+    ping: () => q('SELECT 1 AS ok'),
+    getFile,
     // Mando de la gala (estilo Kahoot): off -> lobby -> round -> locked -> reveal -> (next) ... -> final
-    control({ action, categoryId, seconds, roundSeconds, allowChange }) {
-      if (allowChange !== undefined) setSetting('allow_change', allowChange ? '1' : '0');
+    async control({ action, categoryId, seconds, roundSeconds, allowChange }) {
+      if (allowChange !== undefined) await setSetting('allow_change', allowChange ? '1' : '0');
       if (roundSeconds !== undefined) {
         const s = Number(roundSeconds);
-        if (!Number.isInteger(s) || (s !== 0 && (s < 5 || s > 600))) throw new HttpError(400, 'El tiempo debe ser 0 (sin límite) o entre 5 y 600 segundos.');
-        setSetting('round_seconds', s);
+        if (!validSeconds(s)) throw new HttpError(400, 'El tiempo debe ser 0 (sin límite) o entre 5 y 600 segundos.');
+        await setSetting('round_seconds', s);
       }
       if (action !== undefined) {
         if (!ACTIONS.includes(action)) throw new HttpError(400, 'Acción no válida.');
-        if (['off', 'lobby', 'reveal', 'final'].includes(action)) { try { backup('gala-' + action); } catch {} }
-        tx(() => {
-          const phase = getSetting('phase');
-          const launch = (id) => {
-            const cat = id == null ? null : playable().find((c) => c.id === id);
+        if (['off', 'lobby', 'reveal', 'final'].includes(action)) await safeBackup('gala-' + action);
+        await db.tx(async (t) => {
+          await t.q("SELECT 1 FROM settings WHERE key='phase' FOR UPDATE"); // espera a los votos en curso y bloquea otros cambios de fase
+          const S = await settingsOf(t.q);
+          const launch = async (id) => {
+            const cat = id == null ? null : (await playable(t.q)).find((c) => c.id === id);
             if (!cat) throw new HttpError(409, id == null ? 'No quedan categorías por votar.' : 'La categoría necesita estar activa y tener al menos 2 nominados.');
-            const s = seconds === undefined ? Number(getSetting('round_seconds', '30')) : Number(seconds);
-            if (!Number.isInteger(s) || (s !== 0 && (s < 5 || s > 600))) throw new HttpError(400, 'Tiempo no válido.');
-            setSetting('round_cat', cat.id);
-            setSetting('round_ends', s ? Date.now() + s * 1000 : 0);
-            setSetting('phase', 'round');
+            const s = seconds === undefined ? Number(S.round_seconds ?? 30) : Number(seconds);
+            if (!validSeconds(s)) throw new HttpError(400, 'Tiempo no válido.');
+            await setSetting('round_cat', cat.id, t.q);
+            await setSetting('round_ends', s ? Date.now() + s * 1000 : 0, t.q);
+            await setSetting('phase', 'round', t.q);
           };
           if (action === 'off' || action === 'lobby') {
-            setSetting('round_cat', 0); setSetting('round_ends', 0); setSetting('phase', action);
-          } else if (action === 'final') setSetting('phase', 'final');
-          else if (action === 'start') launch(categoryId === undefined ? nextUnplayed() : categoryId);
+            await setSetting('round_cat', 0, t.q); await setSetting('round_ends', 0, t.q); await setSetting('phase', action, t.q);
+          } else if (action === 'final') await setSetting('phase', 'final', t.q);
+          else if (action === 'start') await launch(categoryId === undefined ? await nextUnplayed(S, t.q) : categoryId);
           else if (action === 'next') {
-            const id = nextUnplayed();
-            if (id === null) setSetting('phase', 'final'); else launch(id);
+            const id = await nextUnplayed(S, t.q);
+            if (id === null) await setSetting('phase', 'final', t.q); else await launch(id);
           } else if (action === 'lock') {
-            if (phase !== 'round') throw new HttpError(409, 'No hay ninguna votación abierta.');
-            setSetting('phase', 'locked');
+            if (S.phase !== 'round') throw new HttpError(409, 'No hay ninguna votación abierta.');
+            await setSetting('phase', 'locked', t.q);
           } else if (action === 'reveal') {
-            if (phase !== 'round' && phase !== 'locked') throw new HttpError(409, 'No hay ninguna votación que revelar.');
-            P('UPDATE categories SET played=1 WHERE id=?').run(num('round_cat'));
-            setSetting('phase', 'reveal');
+            if (S.phase !== 'round' && S.phase !== 'locked') throw new HttpError(409, 'No hay ninguna votación que revelar.');
+            await t.q('UPDATE categories SET played=1 WHERE id=$1', [num(S, 'round_cat')]);
+            await setSetting('phase', 'reveal', t.q);
           }
         });
       }
       bump();
     },
-    // Cierra solo la votación cuando vence la cuenta atrás (lo llama el servidor cada 0,5 s)
-    tick() {
-      if (getSetting('phase') !== 'round') return;
-      const e = num('round_ends');
-      if (e && Date.now() > e + GRACE) { setSetting('phase', 'locked'); bump(); }
+    // Cierra solo la votación cuando vence la cuenta atrás (lo llama el servidor cada 0,5 s). Una sola sentencia atómica.
+    async tick() {
+      if (ticking) return;
+      ticking = true;
+      try {
+        const r = await q(
+          `UPDATE settings SET value='locked' WHERE key='phase' AND value='round'
+             AND (SELECT value::bigint FROM settings WHERE key='round_ends') > 0
+             AND (SELECT value::bigint FROM settings WHERE key='round_ends') + $1 < $2`, [GRACE, Date.now()]);
+        if (r.count) bump();
+      } finally { ticking = false; }
     },
-    setPublicUrl(url) {
+    async setPublicUrl(url) {
       let u;
       try { u = new URL(url); } catch { throw new HttpError(400, 'URL no válida.'); }
       if (!/^https?:$/.test(u.protocol)) throw new HttpError(400, 'La URL debe ser http o https.');
-      setSetting('public_url', u.origin + (u.pathname === '/' ? '' : u.pathname.replace(/\/$/, '')));
+      await setSetting('public_url', u.origin + (u.pathname === '/' ? '' : u.pathname.replace(/\/$/, '')));
     },
-    createCategory({ name, description }) {
+    async createCategory({ name, description }) {
       name = clean(name, 80);
       if (!name) throw new HttpError(400, 'El nombre es obligatorio.');
-      const id = P('INSERT INTO categories(name,description,position) VALUES(?,?,?)')
-        .run(name, clean(description, 200), nextPos('categories', '')).lastInsertRowid;
+      const id = (await q('INSERT INTO categories(name,description,position) VALUES($1,$2,$3) RETURNING id',
+        [name, clean(description, 200), await nextPos('categories')]))[0].id;
       bump();
-      return Number(id);
+      return id;
     },
-    updateCategory(id, { name, description, active }) {
-      const c = catOr404(id);
+    async updateCategory(id, { name, description, active }) {
+      const c = await catOr404(id);
       const n = name === undefined ? c.name : clean(name, 80);
       if (!n) throw new HttpError(400, 'El nombre es obligatorio.');
-      P('UPDATE categories SET name=?, description=?, active=? WHERE id=?')
-        .run(n, description === undefined ? c.description : clean(description, 200), active === undefined ? c.active : active ? 1 : 0, id);
+      await q('UPDATE categories SET name=$1, description=$2, active=$3 WHERE id=$4',
+        [n, description === undefined ? c.description : clean(description, 200), active === undefined ? c.active : active ? 1 : 0, id]);
       bump();
     },
-    deleteCategory(id) {
-      catOr404(id);
-      const photos = P('SELECT photo FROM nominees WHERE category_id=?').all(id).map((r) => r.photo);
-      try { backup('antes-borrar-categoria'); } catch {}
-      P('DELETE FROM categories WHERE id=?').run(id);
-      if (num('round_cat') === id) { setSetting('round_cat', 0); setSetting('round_ends', 0); setSetting('phase', 'lobby'); }
-      photos.forEach(rmPhoto);
+    async deleteCategory(id) {
+      await catOr404(id);
+      const photos = (await q('SELECT photo FROM nominees WHERE category_id=$1', [id])).map((r) => r.photo);
+      await safeBackup('antes-borrar-categoria');
+      await db.tx(async (t) => {
+        await t.q("SELECT 1 FROM settings WHERE key='phase' FOR UPDATE");
+        await t.q('DELETE FROM categories WHERE id=$1', [id]);
+        const S = await settingsOf(t.q);
+        if (num(S, 'round_cat') === id) { await setSetting('round_cat', 0, t.q); await setSetting('round_ends', 0, t.q); await setSetting('phase', 'lobby', t.q); }
+        for (const p of photos) await rmPhoto(p, t.q);
+      });
       bump();
     },
-    reorderCategories(ids) {
-      const existing = P('SELECT id FROM categories').all().map((r) => r.id).sort((a, b) => a - b);
-      if (!Array.isArray(ids) || JSON.stringify([...ids].map(Number).sort((a, b) => a - b)) !== JSON.stringify(existing))
-        throw new HttpError(400, 'Orden no válido.');
-      tx(() => ids.forEach((id, i) => P('UPDATE categories SET position=? WHERE id=?').run(i, Number(id))));
+    async reorderCategories(ids) {
+      checkOrder(ids, await q('SELECT id FROM categories'));
+      await db.tx(async (t) => { for (const [i, id] of ids.entries()) await t.q('UPDATE categories SET position=$1 WHERE id=$2', [i, Number(id)]); });
       bump();
     },
-    createNominee(categoryId, { name, personId }) {
-      catOr404(categoryId);
+    async createNominee(categoryId, { name, personId }) {
+      await catOr404(categoryId);
       let photo = null;
       if (personId != null) { // desde la biblioteca: copia el nombre y referencia la misma foto
-        const p = P('SELECT name,photo FROM people WHERE id=?').get(Number(personId) || 0);
+        const p = (await q('SELECT name,photo FROM people WHERE id=$1', [Number(personId) || 0]))[0];
         if (!p) throw new HttpError(404, 'Persona no encontrada.');
         name = p.name; photo = p.photo;
       }
       name = clean(name, 60);
       if (!name) throw new HttpError(400, 'El nombre es obligatorio.');
       try {
-        const id = tx(() =>
-          P('INSERT INTO nominees(category_id,name,photo,position) VALUES(?,?,?,?)')
-            .run(categoryId, name, photo, nextPos('nominees', 'WHERE category_id=?', categoryId)).lastInsertRowid);
+        const id = await db.tx(async (t) => {
+          await catOr404(categoryId, (sql, p) => t.q(sql + ' FOR UPDATE', p)); // serializa altas en la misma categoría (el tope de 4 va en un trigger)
+          const pos = (await t.q('SELECT COALESCE(MAX(position),-1)+1 AS p FROM nominees WHERE category_id=$1', [categoryId]))[0].p;
+          return (await t.q('INSERT INTO nominees(category_id,name,photo,position) VALUES($1,$2,$3,$4) RETURNING id', [categoryId, name, photo, pos]))[0].id;
+        });
         bump();
-        return Number(id);
+        return id;
       } catch (e) {
         if (String(e.message).includes('MAX_NOMINEES')) throw new HttpError(409, `Máximo ${MAX_NOMINEES} nominados por categoría.`, 'max_nominees');
         throw e;
       }
     },
-    updateNominee(id, { name }) {
-      nomOr404(id);
+    async updateNominee(id, { name }) {
+      await nomOr404(id);
       name = clean(name, 60);
       if (!name) throw new HttpError(400, 'El nombre es obligatorio.');
-      P('UPDATE nominees SET name=? WHERE id=?').run(name, id);
+      await q('UPDATE nominees SET name=$1 WHERE id=$2', [name, id]);
       bump();
     },
-    setPhoto(id, buf, ext) {
-      const n = nomOr404(id);
-      const file = `${id}-${crypto.randomBytes(5).toString('hex')}.${ext}`;
-      fs.writeFileSync(path.join(uploadsDir, file), buf);
-      P('UPDATE nominees SET photo=? WHERE id=?').run('/uploads/' + file, id);
-      rmPhoto(n.photo);
+    async setPhoto(id, buf, ext) {
+      const n = await nomOr404(id);
+      const file = '/uploads/' + await putFile(String(id), buf, ext);
+      await q('UPDATE nominees SET photo=$1 WHERE id=$2', [file, id]);
+      await rmPhoto(n.photo);
       bump();
-      return '/uploads/' + file;
+      return file;
     },
-    removePhoto(id) {
-      const n = nomOr404(id);
-      P('UPDATE nominees SET photo=NULL WHERE id=?').run(id);
-      rmPhoto(n.photo);
-      bump();
-    },
-    deleteNominee(id) {
-      const n = nomOr404(id);
-      P('DELETE FROM nominees WHERE id=?').run(id);
-      rmPhoto(n.photo);
+    async removePhoto(id) {
+      const n = await nomOr404(id);
+      await q('UPDATE nominees SET photo=NULL WHERE id=$1', [id]);
+      await rmPhoto(n.photo);
       bump();
     },
-    reorderNominees(categoryId, ids) {
-      catOr404(categoryId);
-      const existing = P('SELECT id FROM nominees WHERE category_id=?').all(categoryId).map((r) => r.id).sort((a, b) => a - b);
-      if (!Array.isArray(ids) || JSON.stringify([...ids].map(Number).sort((a, b) => a - b)) !== JSON.stringify(existing))
-        throw new HttpError(400, 'Orden no válido.');
-      tx(() => ids.forEach((id, i) => P('UPDATE nominees SET position=? WHERE id=?').run(i, Number(id))));
+    async deleteNominee(id) {
+      const n = await nomOr404(id);
+      await q('DELETE FROM nominees WHERE id=$1', [id]);
+      await rmPhoto(n.photo);
       bump();
     },
-    resetVotes(categoryId) {
-      try { backup('antes-reiniciar'); } catch {}
-      const r = categoryId == null
-        ? (P('UPDATE categories SET played=0').run(), P('DELETE FROM votes').run())
-        : (catOr404(categoryId), P('UPDATE categories SET played=0 WHERE id=?').run(categoryId), P('DELETE FROM votes WHERE category_id=?').run(categoryId));
+    async reorderNominees(categoryId, ids) {
+      await catOr404(categoryId);
+      checkOrder(ids, await q('SELECT id FROM nominees WHERE category_id=$1', [categoryId]));
+      await db.tx(async (t) => { for (const [i, id] of ids.entries()) await t.q('UPDATE nominees SET position=$1 WHERE id=$2', [i, Number(id)]); });
       bump();
-      return r.changes;
     },
-    exportAll() {
-      const o = overview();
+    async resetVotes(categoryId) {
+      await safeBackup('antes-reiniciar');
+      let r;
+      if (categoryId == null) {
+        await q('UPDATE categories SET played=0');
+        r = await q('DELETE FROM votes');
+      } else {
+        await catOr404(categoryId);
+        await q('UPDATE categories SET played=0 WHERE id=$1', [categoryId]);
+        r = await q('DELETE FROM votes WHERE category_id=$1', [categoryId]);
+      }
+      bump();
+      return r.count;
+    },
+    async exportAll() {
+      const o = await overview();
       return { exportedAt: new Date().toISOString(), phase: o.phase, totalVotes: o.totalVotes, voters: o.voters, categories: o.categories };
     },
     // ---------- Biblioteca de personas ----------
-    createPerson({ name }) {
+    async createPerson({ name }) {
       name = clean(name, 60);
       if (!name) throw new HttpError(400, 'El nombre es obligatorio.');
-      const id = Number(P('INSERT INTO people(name) VALUES(?)').run(name).lastInsertRowid);
+      const id = (await q('INSERT INTO people(name) VALUES($1) RETURNING id', [name]))[0].id;
       bump();
       return id;
     },
-    personFromNominee(nomineeId) { // guarda un nominado ya creado en la biblioteca
-      const n = nomOr404(nomineeId);
-      const dup = P('SELECT id FROM people WHERE name=? COLLATE NOCASE AND photo IS ?').get(n.name, n.photo);
+    async personFromNominee(nomineeId) { // guarda un nominado ya creado en la biblioteca
+      const n = await nomOr404(nomineeId);
+      const dup = (await q('SELECT id FROM people WHERE lower(name)=lower($1) AND photo IS NOT DISTINCT FROM $2::text', [n.name, n.photo]))[0];
       if (dup) return dup.id;
-      const id = Number(P('INSERT INTO people(name,photo) VALUES(?,?)').run(n.name, n.photo).lastInsertRowid);
+      const id = (await q('INSERT INTO people(name,photo) VALUES($1,$2) RETURNING id', [n.name, n.photo]))[0].id;
       bump();
       return id;
     },
-    updatePerson(id, { name }) {
-      personOr404(id);
+    async updatePerson(id, { name }) {
+      await personOr404(id);
       name = clean(name, 60);
       if (!name) throw new HttpError(400, 'El nombre es obligatorio.');
-      P('UPDATE people SET name=? WHERE id=?').run(name, id);
+      await q('UPDATE people SET name=$1 WHERE id=$2', [name, id]);
       bump();
     },
-    setPersonPhoto(id, buf, ext) {
-      const p = personOr404(id);
-      const file = `p${id}-${crypto.randomBytes(5).toString('hex')}.${ext}`;
-      fs.writeFileSync(path.join(uploadsDir, file), buf);
-      P('UPDATE people SET photo=? WHERE id=?').run('/uploads/' + file, id);
-      rmPhoto(p.photo);
+    async setPersonPhoto(id, buf, ext) {
+      const p = await personOr404(id);
+      const file = '/uploads/' + await putFile('p' + id, buf, ext);
+      await q('UPDATE people SET photo=$1 WHERE id=$2', [file, id]);
+      await rmPhoto(p.photo);
       bump();
-      return '/uploads/' + file;
+      return file;
     },
-    removePersonPhoto(id) {
-      const p = personOr404(id);
-      P('UPDATE people SET photo=NULL WHERE id=?').run(id);
-      rmPhoto(p.photo);
+    async removePersonPhoto(id) {
+      const p = await personOr404(id);
+      await q('UPDATE people SET photo=NULL WHERE id=$1', [id]);
+      await rmPhoto(p.photo);
       bump();
     },
-    deletePerson(id) {
-      const p = personOr404(id);
-      P('DELETE FROM people WHERE id=?').run(id);
-      rmPhoto(p.photo);
+    async deletePerson(id) {
+      const p = await personOr404(id);
+      await q('DELETE FROM people WHERE id=$1', [id]);
+      await rmPhoto(p.photo);
       bump();
     },
     // sesiones de admin (persisten entre reinicios)
-    createSession() {
+    async createSession() {
       const token = crypto.randomBytes(32).toString('base64url');
-      P('DELETE FROM sessions WHERE expires < ?').run(Date.now());
-      P('INSERT INTO sessions(token,expires) VALUES(?,?)').run(token, Date.now() + 7 * 24 * 3600 * 1000);
+      await q('DELETE FROM sessions WHERE expires < $1', [Date.now()]);
+      await q('INSERT INTO sessions(token,expires) VALUES($1,$2)', [token, Date.now() + 7 * 24 * 3600 * 1000]);
       return token;
     },
-    validSession: (token) => !!token && !!P('SELECT 1 x FROM sessions WHERE token=? AND expires>?').get(token, Date.now()),
-    deleteSession: (token) => P('DELETE FROM sessions WHERE token=?').run(token),
-    close() { try { db.close(); } catch {} },
+    validSession: async (token) => !!token && (await q('SELECT 1 AS x FROM sessions WHERE token=$1 AND expires>$2', [token, Date.now()])).length > 0,
+    deleteSession: (token) => q('DELETE FROM sessions WHERE token=$1', [token || '']),
+    close: () => db.close(),
+    kind: db.kind,
   };
   return api;
 }

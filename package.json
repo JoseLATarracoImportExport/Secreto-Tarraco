@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Gala de premios interactiva de Tarraco Import Export",
+  "description": "Gala de premios interactiva de Tarraco Import Export (Node + Postgres)",
   "engines": {
     "node": ">=22.5"
   },
@@ -14,6 +14,11 @@
     "test:load": "node test/run.mjs --load"
   },
   "dependencies": {
+    "pg": "8.23.1",
     "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@electric-sql/pglite-socket": "0.3.1"
   }
 }

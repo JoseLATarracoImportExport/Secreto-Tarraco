@@ -59,14 +59,15 @@ for (const [name, description, noms] of AWARDS) {
     throw new Error('Límite superado en: ' + name);
 }
 
-const store = createStore(dir);
-const have = new Set(store.overview().categories.map((c) => c.name.toLowerCase()));
+// Con DATABASE_URL carga en esa base de datos (Supabase); sin ella, en la base local (data/pgdata). Pararla antes si el servidor local está abierto.
+const store = await createStore({ databaseUrl: process.env.DATABASE_URL || '', dataDir: dir });
+const have = new Set((await store.overview()).categories.map((c) => c.name.toLowerCase()));
 let added = 0;
 for (const [name, description, noms] of AWARDS) {
   if (have.has(name.toLowerCase())) continue;
-  const id = store.createCategory({ name, description });
-  noms.forEach((n) => store.createNominee(id, { name: n }));
+  const id = await store.createCategory({ name, description });
+  for (const n of noms) await store.createNominee(id, { name: n });
   added++;
 }
 console.log(added ? `${added} premios añadidos.` : 'Todos los premios ya estaban cargados.', 'Revísalos y añade fotos en /admin.');
-store.close();
+await store.close();

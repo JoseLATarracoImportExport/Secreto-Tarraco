@@ -16,13 +16,14 @@ let proc;
 function startServer() {
   return new Promise((resolve, reject) => {
     proc = spawn(process.execPath, ['server.js'], {
-      cwd: ROOT, env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, ADMIN_PASSWORD: PW, PUBLIC_URL: 'http://example.test', PRESENCE_GRACE_MS: '1000' },
+      // DATABASE_URL se fija siempre (vacío = Postgres embebido PGlite) para no tocar jamás una base real por tenerla definida en el entorno
+      cwd: ROOT, env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, DATABASE_URL: process.env.TEST_DATABASE_URL || '', ADMIN_PASSWORD: PW, PUBLIC_URL: 'http://example.test', PRESENCE_GRACE_MS: '1000' },
     });
     let out = '';
     proc.stdout.on('data', (d) => { out += d; if (out.includes('en marcha')) resolve(); });
     proc.stderr.on('data', (d) => process.stderr.write(d));
     proc.on('exit', (c) => reject(new Error('server exit ' + c)));
-    setTimeout(() => reject(new Error('timeout arrancando')), 8000);
+    setTimeout(() => reject(new Error('timeout arrancando')), 30000);
   });
 }
 const killServer = () => new Promise((r) => { proc.removeAllListeners('exit'); proc.once('exit', r); proc.kill(); });
@@ -470,7 +471,10 @@ try {
     o = await overview();
     eq(o.totalVotes, 0); ok(o.categories.every((c) => !c.played), 'played reiniciado');
   });
-  await t('copias de seguridad creadas automáticamente', async () => ok(fs.readdirSync(path.join(DATA, 'backups')).length >= 3));
+  await t('copias de seguridad creadas automáticamente', async () => {
+    ok((await overview()).storage.backups >= 3);
+    const b = await admin('POST', '/api/admin/backup', {}); eq(b.status, 200); ok(String(b.data.file).startsWith('copia-'));
+  });
   await t('borrar la categoría de la ronda activa devuelve la gala a la sala de espera', async () => {
     eq((await overview()).phase, 'round');
     eq((await admin('DELETE', `/api/admin/categories/${cats[0].id}`)).status, 200);
@@ -479,7 +483,7 @@ try {
   });
   await t('borrar nominados/categorías limpia fotos y el QR público funciona', async () => {
     eq((await admin('DELETE', `/api/admin/categories/${cats[2].id}`)).status, 200);
-    eq(fs.readdirSync(path.join(DATA, 'uploads')).length, 0, 'foto huérfana');
+    eq((await overview()).storage.photos, 0, 'foto huérfana');
     const qr = await call('GET', '/api/qr.svg'); eq(qr.status, 200); ok(String(qr.data).startsWith('<svg'));
     eq((await admin('GET', '/api/admin/overview')).data.publicUrl, 'http://example.test');
   });

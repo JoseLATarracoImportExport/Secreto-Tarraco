@@ -1,30 +1,49 @@
 # Tarraco Awards 🏆
 
-Votaciones en directo para la gala. Node ≥ 22.5 (probado en 24), SQLite integrado, **una sola dependencia** (`qrcode`). Sin CDN ni servicios externos: funciona aunque no haya internet en la sala.
+Votaciones en directo para la gala. Node ≥ 22.5 (probado en 24), datos en **Postgres** y pocas dependencias (`pg`, `qrcode`). Todo sigue siendo en directo (SSE): móviles, pantalla grande y panel se actualizan al instante.
 
-## Puesta en marcha
+- **Local** (portátil, sin instalar nada): usa PGlite, un Postgres embebido que guarda en `data/pgdata`.
+- **Internet** (gratis): Render ejecuta el servidor y Supabase guarda los datos. Guía completa más abajo.
+
+## Puesta en marcha local
 
 ```powershell
 npm install
+npm run seed
 npm start
 ```
 
-Al arrancar imprime la URL de participantes, la de administración (`/admin`) y la contraseña. Si no defines `ADMIN_PASSWORD`, se genera una y se guarda en `data/admin-password.txt`.
+Al arrancar imprime la URL de participantes, la de administración (/admin) y la contraseña. Si no defines ADMIN_PASSWORD, se genera una y se guarda en data/admin-password.txt.
 
 | Variable | Para qué |
 |---|---|
-| `PORT` | Puerto (por defecto 3000) |
-| `ADMIN_PASSWORD` | Contraseña del panel |
-| `PUBLIC_URL` | URL pública fija del QR (si no, se puede editar en el panel; por defecto, IP local) |
-| `DATA_DIR` | Dónde guardar BD, fotos y copias (por defecto `./data`) |
-| `TRUST_PROXY=1` | Solo si va detrás de un proxy HTTPS (Nginx, Caddy…) |
+| PORT | Puerto (por defecto 3000) |
+| ADMIN_PASSWORD | Contraseña del panel (obligatoria si usas DATABASE_URL) |
+| DATABASE_URL | Cadena de conexión Postgres (Supabase). Sin ella se usa la base local embebida |
+| PUBLIC_URL | URL pública fija del QR (si no, se puede editar en el panel; por defecto, IP local) |
+| DATA_DIR | Dónde guardar la base local y la contraseña generada (por defecto ./data) |
+| TRUST_PROXY=1 | Solo si va detrás de un proxy HTTPS (Render, Nginx, Caddy…) |
+| PG_POOL | Conexiones máximas a Postgres (por defecto 8) |
 
-Carga de los 15 premios de la gala con sus nominados: `npm run seed` (se puede repetir: no duplica ni toca lo existente; edítalos en `seed.js` o en `/admin`). Pruebas: `npm test`.
+`npm run seed` carga los 15 premios con sus nominados (se puede repetir: no duplica ni toca lo existente). Con DATABASE_URL definida carga en esa base de datos. Pruebas: `npm test` (50 pruebas; `TEST_DATABASE_URL` las lanza contra un Postgres vacío en vez de PGlite).
 
-## Cómo desplegarlo para la cena (elige una)
+## Despliegue gratis en internet (Render + Supabase)
 
-1. **Portátil en la misma wifi** (lo más simple): `npm start`, los móviles deben estar en esa misma red. En el panel → Gala revisa que la URL del QR sea la IP del portátil (`http://192.168.x.x:3000`) y abre el puerto en el firewall de Windows.
-2. **Servidor/VPS con dominio y HTTPS** (más fiable si la wifi del lugar es mala; los móviles usan datos): ejecutar con `PUBLIC_URL=https://tu-dominio` detrás de Caddy/Nginx con `TRUST_PROXY=1`. Importante en Nginx: `proxy_buffering off` para `/api/events`.
+Cada `git push` a `main` redespliega solo: Render vigila el repositorio (el de GitHub, replicado desde Forgejo).
+
+1. **Supabase** (datos): supabase.com → New project (región de la UE, guarda la contraseña de la base de datos). Pulsa **Connect** → **Session pooler** y copia la cadena (host `…pooler.supabase.com`, puerto 5432, usuario `postgres.<ref>`); sustituye `[YOUR-PASSWORD]`. Se usa el pooler porque Render solo tiene IPv4 y la conexión directa de Supabase es IPv6.
+2. **Cargar los premios** (una vez, desde tu PC, sin guardar la cadena en ningún fichero): `$env:DATABASE_URL='<cadena>'; npm run seed`. Las tablas se crean solas en el primer arranque.
+3. **Render** (servidor): render.com → New → **Blueprint** → elige el repositorio de GitHub; lee `render.yaml`. Pide tres valores: `DATABASE_URL` (la cadena), `ADMIN_PASSWORD` (la que quieras) y `PUBLIC_URL` (déjala vacía al principio).
+4. Al terminar tendrás una dirección `https://tarraco-awards.onrender.com` (o similar). Ponla en `PUBLIC_URL` (Environment) para que el QR apunte ahí, y vuelve a desplegar. **Imprime/proyecta el QR solo después de esto.**
+5. Abre `/admin`, sube las fotos en Personas/Categorías y prueba con tus móviles.
+
+**Antes de la gala (checklist):**
+- Render gratis se duerme a los 15 min sin visitas y tarda ~1 min en despertar: abre `/pantalla` unos 10 min antes y no la cierres.
+- Supabase gratis pausa el proyecto tras ~1 semana sin actividad: entra al panel de Supabase unos días antes y pulsa Restore si aparece pausado.
+- No hagas `git push` durante la gala (redespliega y corta las conexiones unos segundos).
+- Haz un ensayo completo con varios móviles con datos 4G, no solo wifi.
+- Comprueba los términos de Render para uso no comercial/interno; si te preocupa, el plan de pago más barato elimina el sueño.
+- **Plan B**: la etiqueta `v1-sqlite-local` es la versión anterior para portátil con SQLite (`git checkout v1-sqlite-local`). La versión actual también funciona en el portátil sin DATABASE_URL.
 
 **El QR es permanente**: fija la URL antes de imprimir/proyectar el QR y no la cambies.
 
@@ -43,17 +62,18 @@ Se maneja todo desde **`/admin` → Gala en directo**. Proyecta **`/pantalla`** 
 - **Categorías y nominados**: crear/editar/ordenar/ocultar, entre 2 y 4 nominados, foto por nominado (se reduce a 800 px en el navegador). Una categoría necesita al menos 2 nominados para poder lanzarse.
 - **Personas**: biblioteca de personas con foto, que se guarda y se reutiliza en cualquier categoría o en futuras galas (desde un nominado, "Guardar en biblioteca").
 - **Resultados**: en vivo con barras. **Herramientas**: copia manual, exportar JSON, reiniciar votos (pide escribir `REINICIAR`).
-- Copias automáticas en `data/backups/` en cada cambio de fase importante y antes de cualquier borrado.
 - Diseño: paleta, tipografía y motivos en `DESIGN.md`. El logo es `public/logo.jpg`. Gill Sans (Regular y Light) va incluida en `public/fonts/`.
 - Skills de diseño del proyecto (antislop) en `.claude/skills/`.
 
 ## Cómo está resuelta la fiabilidad
 
-- Estado de la gala, votos y sesiones en SQLite (WAL, `synchronous=FULL`): sobreviven a un reinicio brusco.
-- Voto = transacción `BEGIN IMMEDIATE` con clave única (votante, categoría): no hay doble voto ni con peticiones simultáneas. Reintentar el mismo voto es idempotente, así que el móvil puede reintentar tras un corte sin duplicar.
+- Estado de la gala, votos, sesiones y fotos en Postgres (Supabase mantiene copias y réplicas): sobreviven a reinicios y redespliegues del servidor. Las fotos viven dentro de la base de datos, no en el disco del servidor.
+- Voto = transacción con clave única (votante, categoría): no hay doble voto ni con peticiones simultáneas. Cada voto toma un bloqueo compartido sobre la fase y cualquier cambio de fase (cerrar, revelar) lo toma exclusivo, así que un voto nunca se cuela a medias. Reintentar el mismo voto es idempotente.
 - El móvil solo muestra "Voto registrado" cuando el servidor lo confirma.
-- Tiempo real por SSE + sondeo cada 5 s de respaldo + refresco al volver a la pestaña o recuperar red.
-- La fase de la gala, la ronda activa y su cuenta atrás viven en el servidor: si se reinicia en plena ronda, los móviles vuelven al mismo punto. La cuenta atrás usa el reloj del servidor, no el del móvil.
+- Tiempo real por SSE + sondeo cada 5 s de respaldo + refresco al volver a la pestaña o recuperar red. El estado común se calcula una sola vez por cambio aunque lo pidan 50 móviles.
+- La fase de la gala, la ronda activa y su cuenta atrás viven en la base de datos: si el servidor se reinicia en plena ronda, los móviles vuelven al mismo punto. La cuenta atrás usa el reloj del servidor, no el del móvil.
+- Copias automáticas (instantáneas JSON, últimas 40) en la tabla `backups` en cada cambio de fase importante y antes de cualquier borrado.
 - Conectados = dispositivos (no personas) con el stream abierto o vistos en los últimos 3 min, para no perder móviles con la pantalla apagada. Al cerrar la pestaña el móvil avisa y deja de contar al instante. Un móvil y un PC de la misma persona suman 2, y una ventana privada cuenta como otro dispositivo (el sistema es anónimo: no hay forma de saber que son la misma persona). Solo en memoria; admin y pantalla no cuentan.
 - Anonimato: el votante es un identificador aleatorio del dispositivo guardado como hash; nunca se expone ni hay datos personales.
+- Las tablas llevan RLS activado sin políticas: aunque Supabase exponga su API REST, nadie puede leerlas sin la conexión directa del servidor.
 - Límite conocido: sin cuentas, quien use ventana privada o borre cookies **y** almacenamiento local aparece como dispositivo nuevo. Para una cena de confianza es suficiente.
