@@ -44,11 +44,12 @@ function broadcast() {
     for (const res of clients) { try { res.write(msg); } catch { clients.delete(res); } }
   }, 150);
 }
-// Presencia anónima: dispositivos con el stream abierto o vistos hace menos de 12 s (sondeo de respaldo).
+// Presencia anónima por DISPOSITIVO (no por persona): stream abierto o visto hace menos de 3 min. Al cerrar la pestaña el móvil avisa (/api/bye) y deja de contar al instante.
 // Solo vive en memoria; no se guarda ni se asocia a ningún voto.
 const live = new Map(); // id -> conexiones SSE abiertas
 const seen = new Map(); // id -> última vez visto
-const SEEN_MS = Number(process.env.PRESENCE_GRACE_MS) || 12000;
+const byeAt = new Map(); // id -> cuándo avisó que cerraba la pestaña
+const SEEN_MS = Number(process.env.PRESENCE_GRACE_MS) || 180000; // un móvil con la pantalla apagada sigue contando 3 min
 function touch(id) { seen.set(id, Date.now()); }
 function presentCount() {
   const now = Date.now();
@@ -162,6 +163,14 @@ route('GET', '/api/state', (req, res) => {
   json(res, 200, { ...store.publicState(id), voterId: id });
 });
 // Pantalla grande del proyector: mismo estado público (sin conteos mientras se vota) y sin identidad.
+// Aviso al cerrar la pestaña (sendBeacon): deja de contar sin esperar al margen
+route('POST', '/api/bye', (req, res) => {
+  const id = identify(req, res);
+  byeAt.set(id, Date.now());
+  if (!live.has(id)) seen.delete(id);
+  res.writeHead(204, SEC_HEADERS);
+  res.end();
+});
 route('GET', '/api/screen', (req, res) =>
   json(res, 200, { ...store.publicState(null), joinUrl: publicUrl() + '/' }));
 route('GET', '/api/qr.svg', async (req, res) => {
@@ -189,7 +198,7 @@ route('GET', '/api/events', (req, res) => {
   if (id) { live.set(id, (live.get(id) || 0) + 1); touch(id); }
   req.on('close', () => {
     clients.delete(res);
-    if (id) { const n = (live.get(id) || 1) - 1; if (n > 0) live.set(id, n); else live.delete(id); touch(id); }
+    if (id) { const n = (live.get(id) || 1) - 1; if (n > 0) live.set(id, n); else live.delete(id); if (!live.has(id) && Date.now() - (byeAt.get(id) || 0) < 5000) seen.delete(id); }
   });
 });
 

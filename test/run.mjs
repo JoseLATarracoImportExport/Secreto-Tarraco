@@ -232,6 +232,30 @@ try {
     ok(after >= 4 && after <= 5, 'present ' + after);
   });
 
+  await t('al cerrar la pestaña (aviso /api/bye) el dispositivo deja de contar al instante', async () => {
+    const m = rid(), poll = rid(), sse = rid();
+    await state(poll); // solo sondeo
+    const ctl = new AbortController();
+    fetch(BASE + '/api/events', { signal: ctl.signal, headers: { 'x-voter': sse } }).then(async (r) => { for await (const _ of r.body) {} }).catch(() => {});
+    await sleep(300);
+    const p0 = (await state(m)).present;
+    eq((await call('POST', '/api/bye', { voter: poll })).status, 204);
+    eq((await state(m)).present, p0 - 1, 'sondeo + bye');
+    await call('POST', '/api/bye', { voter: sse });
+    ctl.abort();
+    await sleep(250); // mucho menos que el margen de 1 s: lo quita el aviso, no el tiempo
+    eq((await state(m)).present, p0 - 2, 'stream + bye');
+  });
+  await t('dos pestañas del mismo dispositivo cuentan una vez; móvil y PC (ids distintos) cuentan dos', async () => {
+    const m = rid(), a = rid(), b = rid();
+    const p0 = (await state(m)).present;
+    const ctls = [];
+    for (const id of [a, a, b]) { const c = new AbortController(); ctls.push(c); fetch(BASE + '/api/events', { signal: c.signal, headers: { 'x-voter': id } }).then(async (r) => { for await (const _ of r.body) {} }).catch(() => {}); }
+    await sleep(300);
+    eq((await state(m)).present, p0 + 2);
+    ctls.forEach((c) => c.abort());
+  });
+
   console.log('\n— Ronda 1: votar, ocultar, cerrar y revelar');
   const v1 = rid();
   await t('lanzar ronda avisa por SSE y los móviles ven solo nominados (sin conteos)', async () => {

@@ -113,6 +113,7 @@
       <div class="stat"><b>${played}/${rounds.length}</b><span>Rondas jugadas</span></div>
       <div class="stat"><b>${D.totalVotes}</b><span>Votos totales</span></div>
     </div>
+    <p class="muted">Se cuentan dispositivos, no personas: un móvil y un PC de la misma persona suman 2, y una ventana privada cuenta como otro dispositivo. Un móvil con la pantalla apagada sigue contando 3 minutos; si se cierra la pestaña, deja de contar al momento.</p>
     <div class="card cadm"><h3>Rondas</h3>
       ${D.categories.map((c, i) => `<div class="rnd ${c.id === D.roundCat && ['round', 'locked', 'reveal'].includes(D.phase) ? 'cur' : ''}">
         <span class="no">${String(i + 1).padStart(2, '0')}</span><span class="nm">${esc(c.name)}</span>

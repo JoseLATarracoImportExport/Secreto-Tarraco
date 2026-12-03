@@ -54,6 +54,6 @@ Se maneja todo desde **`/admin` → Gala en directo**. Proyecta **`/pantalla`** 
 - El móvil solo muestra "Voto registrado" cuando el servidor lo confirma.
 - Tiempo real por SSE + sondeo cada 5 s de respaldo + refresco al volver a la pestaña o recuperar red.
 - La fase de la gala, la ronda activa y su cuenta atrás viven en el servidor: si se reinicia en plena ronda, los móviles vuelven al mismo punto. La cuenta atrás usa el reloj del servidor, no el del móvil.
-- Conectados = móviles con el stream abierto o vistos en los últimos 12 s. Solo en memoria; admin y pantalla no cuentan.
+- Conectados = dispositivos (no personas) con el stream abierto o vistos en los últimos 3 min, para no perder móviles con la pantalla apagada. Al cerrar la pestaña el móvil avisa y deja de contar al instante. Un móvil y un PC de la misma persona suman 2, y una ventana privada cuenta como otro dispositivo (el sistema es anónimo: no hay forma de saber que son la misma persona). Solo en memoria; admin y pantalla no cuentan.
 - Anonimato: el votante es un identificador aleatorio del dispositivo guardado como hash; nunca se expone ni hay datos personales.
 - Límite conocido: sin cuentas, quien use ventana privada o borre cookies **y** almacenamiento local aparece como dispositivo nuevo. Para una cena de confianza es suficiente.

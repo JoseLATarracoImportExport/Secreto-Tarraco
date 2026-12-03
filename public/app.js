@@ -354,6 +354,8 @@
       case 'retry': refresh(); break;
     }
   });
+  // Pestaña cerrada de verdad (no solo cambio de app): se avisa para no seguir contando este dispositivo
+  window.addEventListener('pagehide', (e) => { if (!e.persisted) try { navigator.sendBeacon('/api/bye'); } catch {} });
   window.addEventListener('online', refresh);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   setInterval(() => { if (!document.hidden) refresh(); }, 5000);
