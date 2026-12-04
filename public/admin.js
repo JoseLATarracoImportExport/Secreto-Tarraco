@@ -145,7 +145,9 @@
       <div class="btns two"><button class="btn go" data-a="intro-play" ${off}>▶ Intro</button><button class="btn" data-a="intro-stop" ${off}>⏹ Parar</button></div>
       <p class="muted">Intro: ${introStatus()}</p>
       <div class="btns two vrow"><label class="chk"><input type="checkbox" data-a="voiceon" ${D.voiceOn ? 'checked' : ''}> Voz</label>
-        <button class="btn sm" data-a="voicetest" ${D.voiceOn && D.screen ? '' : 'disabled'}>Probar voz</button></div></div>`;
+        <button class="btn sm" data-a="voicetest" ${D.voiceOn && D.screen ? '' : 'disabled'}>Probar voz</button></div>
+      <div class="btns two vrow"><label class="chk"><input type="checkbox" data-a="sfxon" ${D.sfxOn ? 'checked' : ''}> Efectos</label>
+        <button class="btn sm" data-a="sfxtest" ${D.sfxOn && D.screen ? '' : 'disabled'}>Probar efectos</button></div></div>`;
   }
 
   function roundsCard() {
@@ -188,7 +190,7 @@
         ${D.phase === 'round' ? (D.roundEnds ? `<b class="cd" data-end="${D.roundEnds}">${mmss(D.roundEnds - (Date.now() + offset))}</b>` : '<b class="cd">Sin límite</b>') : ''}</div>
         ${D.phase === 'present' ? '' : `<p class="muted"><b>${voted}</b> de ${here} conectados han votado</p>`}
         ${D.phase === 'present' ? cur.nominees.map((n, i) => `<div class="rrow ${i === D.presIdx ? 'lead' : ''}"><div class="rtop"><span class="rn">${i + 1}. ${esc(n.name)}${i === D.presIdx ? ' (en pantalla)' : ''}</span></div></div>`).join('') : nomRows(cur)}</div>` : ''}
-      <details class="help"><summary>¿Cómo se cuentan los conectados?</summary><p class="muted">Se cuentan dispositivos, no personas: un móvil y un PC de la misma persona suman 2, y una ventana privada cuenta como otro dispositivo. Un móvil con la pantalla apagada sigue contando 3 minutos; si se cierra la pestaña, deja de contar al momento. Esta página no hace falta tenerla abierta: el estado vive en el servidor.</p></details>
+      <details class="help"><summary>¿Cómo se cuentan los conectados?</summary><p class="muted">Se cuentan dispositivos, no personas: un móvil y un PC de la misma persona suman 2, y una ventana privada cuenta como otro dispositivo. Un móvil con la pantalla apagada deja de contar a los 15 segundos; si se cierra la pestaña, deja de contar al momento. Esta página no hace falta tenerla abierta: el estado vive en el servidor.</p></details>
     </div><aside class="side">${screenQuick()}${roundsCard()}</aside></div>`;
   }
 
@@ -211,6 +213,10 @@
         <div class="url"><select id="vname" data-a="voicename"><option value="">Automática (la mejor disponible)</option><option value="@clips" ${D.voiceName === '@clips' ? 'selected' : ''}>🎙️ Locutor profesional (voz grabada, la más natural)</option>${((D.screen && D.screen.voices) || []).map((v) => `<option value="${esc(v.name)}" ${v.name === D.voiceName ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, ''))}${v.neural ? ' ★' : ''}</option>`).join('')}</select>
           <button class="btn sm go" data-a="voicetest" ${D.voiceOn && D.screen ? '' : 'disabled'}>Probar voz</button></div>
         <p class="muted">"Probar voz" suena en la pantalla grande, no en este navegador. Los móviles no hablan.</p></div>
+      <div class="card"><h3>Efectos de sonido</h3>
+        <label class="chk"><input type="checkbox" data-a="sfxon" ${D.sfxOn ? 'checked' : ''}> Activar los efectos de la gala</label>
+        <div class="btns"><button class="btn sm go" data-a="sfxtest" ${D.sfxOn && D.screen ? '' : 'disabled'}>Probar efectos</button></div>
+        <p class="muted">Suenan solo en la pantalla grande: conexiones al QR, presentación de cada premio y nominado, apertura de la votación, cuenta atrás (últimos 5 s), votos que entran, cierre, ganador y final. Si la voz está activa, los efectos suenan justo antes de que hable. "Probar efectos" hace sonar la apertura y el ganador.</p></div>
       <div class="card"><h3>Locutor profesional (mp3 propios)</h3>
         <p class="muted"><b>${c.ready}/${c.need}</b> locuciones subidas. Si falta alguna, la pantalla usa la voz del navegador.</p>
         <div class="btns"><button class="btn sm" data-a="cliplist">1 · Descargar lista de frases</button><button class="btn sm go" data-a="clippick">2 · Subir mp3…</button></div>
@@ -375,6 +381,7 @@
           break;
         }
         case 'intro-stop': await api('/api/admin/gala', 'POST', { intro: 'stop' }); toast('Intro parada', true); break;
+        case 'sfxtest': await api('/api/admin/gala', 'POST', { sfxTest: true }); toast('Sonando en la pantalla grande…', true); break;
         case 'voicetest': await api('/api/admin/gala', 'POST', { voiceTest: true }); toast('Sonando en la pantalla grande…', true); break;
         case 'savesecs': {
           const n = Number($('#secs').value.trim());
@@ -485,6 +492,8 @@
       act(async () => { await api('/api/admin/gala', 'POST', { allowChange: e.target.checked }); await reload(); });
     if (e.target.dataset.a === 'voiceon')
       act(async () => { await api('/api/admin/gala', 'POST', { voiceOn: e.target.checked }); await reload(); });
+    if (e.target.dataset.a === 'sfxon')
+      act(async () => { await api('/api/admin/gala', 'POST', { sfxOn: e.target.checked }); await reload(); });
     if (e.target.dataset.a === 'voicename')
       act(async () => { await api('/api/admin/gala', 'POST', { voiceName: e.target.value }); await reload(); toast('Voz guardada. Pulsa "Probar voz" para oírla en la pantalla', true); });
     if (e.target.dataset.a === 'presentmode')

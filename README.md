@@ -25,7 +25,7 @@ Al arrancar imprime la URL de participantes, la de administración (/admin) y la
 | TRUST_PROXY=1 | Solo si va detrás de un proxy HTTPS (Render, Nginx, Caddy…) |
 | PG_POOL | Conexiones máximas a Postgres (por defecto 8) |
 
-`npm run seed` carga los 15 premios con sus nominados (se puede repetir: no duplica ni toca lo existente). Con DATABASE_URL definida carga en esa base de datos. Pruebas: `npm test` (50 pruebas; `TEST_DATABASE_URL` las lanza contra un Postgres vacío en vez de PGlite).
+`npm run seed` carga los 15 premios con sus nominados (se puede repetir: no duplica ni toca lo existente). Con DATABASE_URL definida carga en esa base de datos. Pruebas: `npm test` (59 pruebas; `TEST_DATABASE_URL` las lanza contra un Postgres vacío en vez de PGlite).
 
 ## Despliegue gratis en internet (Render + Supabase)
 
@@ -77,7 +77,7 @@ Se maneja todo desde **`/admin`**. La barra fija de arriba siempre muestra el es
 - Tiempo real por SSE + sondeo cada 5 s de respaldo + refresco al volver a la pestaña o recuperar red. El estado común se calcula una sola vez por cambio aunque lo pidan 50 móviles.
 - La fase de la gala, la ronda activa y su cuenta atrás viven en la base de datos: si el servidor se reinicia en plena ronda, los móviles vuelven al mismo punto. La cuenta atrás usa el reloj del servidor, no el del móvil.
 - Copias automáticas (instantáneas JSON, últimas 40) en la tabla `backups` en cada cambio de fase importante y antes de cualquier borrado.
-- Conectados = dispositivos (no personas) con el stream abierto o vistos en los últimos 3 min, para no perder móviles con la pantalla apagada. Al cerrar la pestaña el móvil avisa y deja de contar al instante. Un móvil y un PC de la misma persona suman 2, y una ventana privada cuenta como otro dispositivo (el sistema es anónimo: no hay forma de saber que son la misma persona). Solo en memoria; admin y pantalla no cuentan.
+- Conectados = dispositivos (no personas) con el stream abierto o vistos en los últimos 15 s (el sondeo de la página es cada 5 s). Un móvil con la pantalla apagada deja de contar a los 15 s y vuelve al despertar. Al cerrar la pestaña el móvil avisa y deja de contar al instante. Un móvil y un PC de la misma persona suman 2, y una ventana privada cuenta como otro dispositivo (el sistema es anónimo: no hay forma de saber que son la misma persona). Solo en memoria; admin y pantalla no cuentan.
 - Anonimato: el votante es un identificador aleatorio del dispositivo guardado como hash; nunca se expone ni hay datos personales.
 - Las tablas llevan RLS activado sin políticas: aunque Supabase exponga su API REST, nadie puede leerlas sin la conexión directa del servidor.
 - Límite conocido: sin cuentas, quien use ventana privada o borre cookies **y** almacenamiento local aparece como dispositivo nuevo. Para una cena de confianza es suficiente.

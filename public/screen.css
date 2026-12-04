@@ -108,7 +108,18 @@ body.scr{font-size:1rem}
 video#intro{pointer-events:none;position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#000;z-index:9999}
 video#intro[hidden]{display:none}
 video#intro::-webkit-media-controls,video#intro::-webkit-media-controls-enclosure,video#intro::-webkit-media-controls-panel{display:none!important}
-#introgate{position:fixed;inset:0;z-index:10000;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;cursor:pointer}
+#introgate{position:fixed;inset:0;z-index:10000;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;cursor:pointer;overflow:hidden;background:radial-gradient(ellipse at 50% 55%,#284559 0,#13263a 45%,#050b12 100%)}
 #introgate[hidden]{display:none}
-#introgate b{display:block;font-weight:300;font-size:5vmin}
-#introgate span{display:block;margin-top:1.5vmin;font-size:2.4vmin;opacity:.7}
+#introgate::before,#introgate::after{content:"";position:absolute;width:90vmin;height:90vmin;border-radius:50%;background:radial-gradient(circle,rgba(126,211,220,.38),transparent 65%);filter:blur(10px);animation:igdrift 9s ease-in-out infinite alternate}
+#introgate::before{left:-18vmin;top:-22vmin}
+#introgate::after{right:-20vmin;bottom:-30vmin;background:radial-gradient(circle,rgba(0,137,150,.5),transparent 65%);animation-duration:12s;animation-direction:alternate-reverse}
+#introgate .ig{position:relative;z-index:1;animation:igin 1.6s cubic-bezier(.2,.7,.2,1) both}
+#introgate .ig-k{display:block;font-size:2.2vmin;letter-spacing:1.1em;text-indent:1.1em;color:#7ed3dc;text-transform:uppercase;opacity:.9}
+#introgate .ig-t{display:block;margin-top:2.4vmin;font-weight:300;font-size:13vmin;line-height:1;letter-spacing:.14em;text-indent:.14em;text-transform:uppercase;text-shadow:0 0 5vmin rgba(126,211,220,.75),0 0 14vmin rgba(0,137,150,.8)}
+#introgate .ig-l{display:block;width:34vmin;height:2px;margin:4vmin auto 0;background:linear-gradient(90deg,transparent,#7ed3dc,transparent);box-shadow:0 0 18px #7ed3dc;animation:igline 3s ease-in-out infinite}
+#introgate .ig-b{display:inline-flex;align-items:center;gap:2vmin;margin-top:7vmin;padding:2.2vmin 5vmin;font-size:3vmin;letter-spacing:.35em;text-indent:.35em;text-transform:uppercase;border:2px solid #7ed3dc;border-radius:99px;background:rgba(0,137,150,.28);box-shadow:0 0 4vmin rgba(126,211,220,.55),inset 0 0 3vmin rgba(126,211,220,.25);animation:igpulse 1.8s ease-in-out infinite}
+#introgate .ig-b i{display:block;width:0;height:0;border-style:solid;border-width:1.6vmin 0 1.6vmin 2.6vmin;border-color:transparent transparent transparent #fff;filter:drop-shadow(0 0 8px #7ed3dc)}
+@keyframes igdrift{to{transform:translate(14vmin,10vmin) scale(1.2)}}
+@keyframes igin{from{opacity:0;transform:scale(.94);letter-spacing:.3em}to{opacity:1}}
+@keyframes igline{50%{width:60vmin;opacity:.6}}
+@keyframes igpulse{50%{transform:scale(1.06);box-shadow:0 0 7vmin rgba(126,211,220,.9),inset 0 0 4vmin rgba(126,211,220,.4)}}

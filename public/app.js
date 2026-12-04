@@ -69,7 +69,7 @@
 
   function connectEvents() {
     if (!('EventSource' in window)) return;
-    const es = new EventSource('/api/events'); // el stream abierto cuenta como "conectado"
+    const es = new EventSource('/api/events?v=' + encodeURIComponent(voterId)); // el stream abierto cuenta como "conectado"
     es.addEventListener('v', (e) => { if (!S || String(S.version) !== e.data) refresh(); });
     // EventSource reintenta solo; el sondeo de abajo cubre cualquier hueco.
   }
@@ -393,6 +393,5 @@
     sp.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;top:' + (Math.random() * 100).toFixed(1) + '%;--s:' + (2 + Math.random() * 3).toFixed(1) + 'px;--d:' + (3 + Math.random() * 5).toFixed(1) + 's;--dl:' + (-Math.random() * 8).toFixed(1) + 's';
     aur.appendChild(sp);
   }
-  refresh();
-  connectEvents();
+  refresh().then(connectEvents); // el stream va después para llevar el id que asigna el servidor
 })();

@@ -402,7 +402,7 @@ try {
 
   console.log('\n— Voz de la pantalla (se maneja desde el admin)');
   await t('el admin activa/elige/prueba la voz; la pantalla recibe la config y reporta sus voces', async () => {
-    eq((await state(rid())).voice, { on: false, name: '', test: 0 });
+    eq((await state(rid())).voice, { on: false, name: '', test: 0, sfx: true, sfxTest: 0 });
     eq((await overview()).screen ?? null, null, 'sin pantalla conectada');
     const info = await call('POST', '/api/screen/voice-info', { body: { voices: [{ name: 'Microsoft Alvaro Online (Natural)', lang: 'es-ES', neural: true }, { name: '' }], unlocked: true } });
     eq(info.status, 200);
@@ -415,6 +415,37 @@ try {
     eq((await overview()).voiceOn, true);
     eq((await gala({ voiceOn: false, voiceName: '' })).status, 200);
     eq((await call('GET', '/api/screen')).data.voice.on, false);
+  });
+
+  console.log('\n— Conectados exactos');
+  await t('un móvil cuenta 1 aunque el stream (que no puede enviar cabeceras) se identifique con ?v=', async () => {
+    const base = (await overview()).connected, id = rid();
+    await state(id); // el sondeo lleva la cabecera X-Voter
+    const ctl = new AbortController();
+    fetch(BASE + '/api/events?v=' + id, { signal: ctl.signal }).then(async (r) => { for await (const _ of r.body) {} }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 400));
+    eq((await overview()).connected, base + 1, 'sondeo + stream del mismo móvil = 1 dispositivo');
+    ctl.abort();
+  });
+  await t('un dispositivo que desaparece sin avisar deja de contar a los pocos segundos (sin 3 min de margen)', async () => {
+    await new Promise((r) => setTimeout(r, 1700)); // que caduquen los dispositivos de pruebas anteriores
+    const base = (await overview()).connected;
+    await state(rid());
+    eq((await overview()).connected, base + 1);
+    await new Promise((r) => setTimeout(r, 1700)); // PRESENCE_GRACE_MS=1000 en las pruebas
+    eq((await overview()).connected, base, 'ya no cuenta');
+  });
+
+  console.log('\n— Efectos de sonido de la pantalla');
+  await t('el admin activa/desactiva los efectos y lanza la prueba; los mp3 se sirven', async () => {
+    eq((await overview()).sfxOn, true, 'activados por defecto');
+    eq((await gala({ sfxOn: false })).status, 200);
+    eq((await call('GET', '/api/screen')).data.voice.sfx, false); eq((await overview()).sfxOn, false);
+    eq((await gala({ sfxOn: true, sfxTest: true })).status, 200);
+    const v = (await call('GET', '/api/screen')).data.voice; eq(v.sfx, true); ok(v.sfxTest > 0, 'marca de prueba');
+    for (const n of ['join1', 'lobby', 'category', 'nominee', 'open', 'tick', 'tick2', 'vote', 'lock', 'win', 'final']) {
+      const r = await fetch(BASE + '/sfx/' + n + '.mp3'); eq(r.status, 200, n); eq(r.headers.get('content-type'), 'audio/mpeg'); ok((await r.arrayBuffer()).byteLength > 2000, n + ' con contenido');
+    }
   });
 
   console.log('\n— Intro en vídeo (la lanza el admin; la pantalla la reproduce)');

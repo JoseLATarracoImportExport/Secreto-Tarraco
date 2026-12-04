@@ -7,7 +7,7 @@
   const initials = (n) => n.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   const avatar = (n) => (n.photo ? `<img src="${esc(n.photo)}" alt="">` : `<span class="ini">${esc(initials(n.name))}</span>`);
 
-  let S = null, lastHtml = '', lastKind = '', offset = 0, ok = true;
+  let S = null, lastHtml = '', lastKind = '', offset = 0, ok = true, lastPresent = null, lastSec = null;
   const prevW = {}, prevV = {}, fired = new Set(), timerTotal = {};
 
   const TROPHY = `<span class="trophy-wrap"><svg class="trophy" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path pathLength="1" d="M36 14h48v30c0 17-11 30-24 30S36 61 36 44z"/><path pathLength="1" d="M36 22H20c0 18 7 29 20 32M84 22h16c0 18-7 29-20 32"/><path pathLength="1" d="M54 74h12v16H54zM40 90h40l5 16H35z"/></svg></span>`;
@@ -25,6 +25,8 @@
       if (S.build) { if (build === null) build = S.build; else if (S.build !== build && introState !== 'playing') return location.reload(); }
       checkTest();
       checkIntro();
+      if (S.phase === 'lobby' && lastPresent !== null && S.present > lastPresent) joinSfx();
+      lastPresent = S.present;
       ok = true;
     } catch { ok = false; }
     render();
@@ -127,17 +129,20 @@
     if (kind !== lastKind) {
       lastKind = kind;
       app.firstElementChild.classList.add('enter');
-      if (kind === 'final') { fired.add(kind); confetti(220); say('Estos son los ganadores de los Tarraco Awards. Enhorabuena a todos.'); }
+      if (kind === 'lobby') sfx('lobby');
+      if (kind === 'final') { fired.add(kind); sfx('final'); confetti(220); later(() => say('Estos son los ganadores de los Tarraco Awards. Enhorabuena a todos.'), 1500); }
       else if (kind.startsWith('reveal') && S.round.winners.length && !fired.has(kind)) {
-        fired.add(kind); celebrate();
+        fired.add(kind); sfx('win'); celebrate();
         const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
         // locución de presentador: primero la frase, una pausa y después el nombre
         setTimeout(() => say(w.length > 1 ? '¡Empate!' : 'Y el ganador es…', { rate: 0.85 }), 700);
         setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', spoken(n.name)] : [spoken(n.name)])), { rate: 0.8 }), 2900);
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
-        say(n ? spoken(n.name) : r.category.name, { rate: n ? 0.8 : 0.88 });
-      } else if (kind.startsWith('round') && !fired.has(kind)) { fired.add(kind); say('Abierta la votación.', { rate: 0.9 }); }
+        sfx(n ? 'nominee' : 'category');
+        later(() => say(n ? spoken(n.name) : r.category.name, { rate: n ? 0.8 : 0.88 }), n ? 350 : 900);
+      } else if (kind.startsWith('round') && !fired.has(kind)) { fired.add(kind); sfx('open'); later(() => say('Abierta la votación.', { rate: 0.9 }), 700); }
+      else if (kind.startsWith('locked')) sfx('lock');
     }
     const bars = app.querySelectorAll('.bar i[data-w]');
     if (bars.length) requestAnimationFrame(() => requestAnimationFrame(() => bars.forEach((b) => {
@@ -147,6 +152,7 @@
     app.querySelectorAll('[data-v]').forEach((el) => {
       const to = Number(el.dataset.v), from = Number(el.textContent) || 0, k = el.dataset.k || 'present';
       prevV[k] = to;
+      if (k === 'pv' && to > from) voteSfx();
       if (from === to) return;
       const t0 = performance.now(), dur = 900;
       const tick = (t) => {
@@ -164,7 +170,9 @@
     if (!el) return;
     const end = Number(el.dataset.end), left = Math.max(0, end - (Date.now() + offset));
     const tot = Number(el.dataset.ms) || (timerTotal[end] ||= Math.max(left, 1000)); // duración real que manda el servidor
-    el.querySelector('.tn').textContent = Math.ceil(left / 1000);
+    const sec = Math.ceil(left / 1000);
+    if (sec !== lastSec) { lastSec = sec; if (sec >= 1 && sec <= 5 && left > 0) sfx(sec <= 3 ? 'tick2' : 'tick'); }
+    el.querySelector('.tn').textContent = sec;
     el.querySelector('.tbar i').style.transform = `scaleX(${Math.min(1, left / tot)})`;
     el.classList.toggle('low', left <= 5000);
   }
@@ -200,7 +208,7 @@
   const spoken = (name) => String(name).split(/[,(]/)[0].replace(/["“”]/g, '').trim() || name; // "Tomás, por…" se lee solo "Tomás"
   // Sin controles visibles: la voz (activar, elegir, probar) se maneja desde el panel de admin. Aquí solo se ejecuta lo que diga el servidor.
   // El navegador exige un clic en la página para poder hablar: basta un clic o una tecla en cualquier punto de /pantalla (el admin ve si ya está activa).
-  let unlocked = false, voice = null, lastTest = null, lastInfo = '', lastIntro = null, introEl = null, introState = 'ready', build = null, gate = null;
+  let unlocked = false, voice = null, lastTest = null, lastInfo = '', lastIntro = null, introEl = null, introState = 'ready', build = null, gate = null, lastSfxTest = null;
   const canSpeak = 'speechSynthesis' in window;
   const vcfg = () => (S && S.voice) || { on: false, name: '', test: 0 };
   // Las voces "naturales" (neuronales, p. ej. Microsoft Álvaro Online en Edge) suenan mucho más profesionales que las del sistema. Se prefieren masculinas y de España.
@@ -258,7 +266,32 @@
     const voices = esVoices().map((v) => ({ name: v.name, lang: v.lang, neural: isNeural(v) }));
     fetch('/api/screen/voice-info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voices, unlocked, last: lastPlay, intro: introState }) }).catch(() => {});
   }
-  const unlock = () => { if (!unlocked) { unlocked = true; reportVoices(); } };
+  // ---------- Efectos de sonido (solo la pantalla grande; los móviles no suenan) ----------
+  // Cortos y sin pisar a la voz: suenan justo antes (la voz entra con un pequeño retraso). Hay que activarlos una vez con el mismo clic que la voz.
+  const SFX = ['join1', 'join2', 'join3', 'lobby', 'category', 'nominee', 'open', 'tick', 'tick2', 'vote', 'lock', 'win', 'final'];
+  const rawSfx = {}, bufs = {};
+  let actx = null;
+  const sfxOn = () => !!(S && S.voice && S.voice.sfx);
+  function decodeSfx(n) { if (actx && rawSfx[n] && !bufs[n]) actx.decodeAudioData(rawSfx[n].slice(0)).then((b) => { bufs[n] = b; }).catch(() => {}); }
+  SFX.forEach((n) => fetch('/sfx/' + n + '.mp3').then((r) => r.arrayBuffer()).then((ab) => { rawSfx[n] = ab; decodeSfx(n); }).catch(() => {})); // se descargan al abrir la pantalla
+  function startAudio() {
+    if (actx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) { actx = new AC(); SFX.forEach(decodeSfx); }
+  }
+  function sfx(name, vol = 1, force = false) {
+    if (!actx || !bufs[name] || introState === 'playing' || (!force && !sfxOn())) return;
+    if (actx.state === 'suspended') actx.resume().catch(() => {});
+    const s = actx.createBufferSource(), g = actx.createGain();
+    s.buffer = bufs[name]; g.gain.value = 0.85 * vol; s.connect(g); g.connect(actx.destination); s.start();
+  }
+  const limited = (ms) => { let t = 0; return (fn) => { const n = performance.now(); if (n - t >= ms) { t = n; fn(); } }; };
+  const joinLimit = limited(350), voteLimit = limited(220);
+  const joinSfx = () => joinLimit(() => sfx('join' + (1 + Math.floor(Math.random() * 3))));
+  const voteSfx = () => voteLimit(() => sfx('vote'));
+  // Ejecuta algo con retraso solo si seguimos en la misma pantalla (la voz no debe llegar tarde a otra escena). Sin efectos no hay retraso.
+  const later = (fn, ms) => { const k = lastKind; if (!sfxOn() || !ms) return fn(); setTimeout(() => { if (k === lastKind) fn(); }, ms); };
+  const unlock = () => { if (!unlocked) { unlocked = true; startAudio(); reportVoices(); } };
   // El primer clic también pone toda la página en pantalla completa (solo un gesto del usuario puede hacerlo): así la intro, lanzada luego desde el admin, ocupa todo el proyector.
   window.addEventListener('pointerdown', () => { if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }, { capture: true });
   window.addEventListener('pointerdown', unlock, { capture: true });
@@ -267,6 +300,9 @@
   reportVoices();
   // "Probar voz" desde el admin: cuando cambia la marca de tiempo, la pantalla dice una frase de muestra
   function checkTest() {
+    const sx = vcfg().sfxTest;
+    if (lastSfxTest === null) lastSfxTest = sx;
+    else if (sx !== lastSfxTest) { lastSfxTest = sx; sfx('open', 1, true); setTimeout(() => sfx('win', 1, true), 2000); }
     const t = vcfg().test;
     if (lastTest === null) { lastTest = t; return; }
     if (t !== lastTest) { lastTest = t; say('Y el ganador es…', { rate: 0.85 }); }
@@ -296,7 +332,7 @@
       v.hidden = true; introState = 'blocked ' + ((e && e.name) || '?');
       if (!gate) {
         gate = document.createElement('div'); gate.id = 'introgate';
-        gate.innerHTML = '<div><b>Haz clic aquí para iniciar la intro</b><span>El navegador exige un clic para poder dar sonido</span></div>';
+        gate.innerHTML = '<div class="ig"><span class="ig-k">La gala va a comenzar</span><span class="ig-t">Tarraco Awards</span><span class="ig-l"></span><span class="ig-b"><i></i>Comenzar</span></div>';
         gate.addEventListener('click', () => { gate.hidden = true; playIntro(); });
         document.body.appendChild(gate);
       }

@@ -51,7 +51,7 @@ function broadcast() {
 const live = new Map(); // id -> conexiones SSE abiertas
 const seen = new Map(); // id -> última vez visto
 const byeAt = new Map(); // id -> cuándo avisó que cerraba la pestaña
-const SEEN_MS = Number(process.env.PRESENCE_GRACE_MS) || 180000; // un móvil con la pantalla apagada sigue contando 3 min
+const SEEN_MS = Number(process.env.PRESENCE_GRACE_MS) || 15000; // sin stream, un dispositivo sigue contando solo mientras su sondeo (cada 5 s) lo mantenga visto
 function touch(id) { seen.set(id, Date.now()); }
 function presentCount() {
   const now = Date.now();
@@ -63,7 +63,7 @@ const store = await createStore({ databaseUrl: DATABASE_URL, dataDir: DATA_DIR }
 let lastPresent = 0;
 setInterval(() => { // una sola difusión cada 1,5 s como máximo, solo cuando cambia el número de conectados
   const now = Date.now();
-  for (const [id, t] of seen) if (!live.has(id) && now - t > 60000) seen.delete(id);
+  for (const [id, t] of seen) if (!live.has(id) && now - t > SEEN_MS) seen.delete(id);
   const n = presentCount();
   if (n !== lastPresent) { lastPresent = n; store.bump(); }
 }, 1500).unref();
@@ -133,7 +133,8 @@ const int = (v, what = 'id') => {
   return n;
 };
 function identify(req, res) {
-  const c = cookies(req).tid, h = req.headers['x-voter'];
+  // EventSource no puede enviar cabeceras: el stream manda el id en ?v= para que sondeo y stream sean el mismo dispositivo
+  const c = cookies(req).tid, h = req.headers['x-voter'] || new URL(req.url, 'http://x').searchParams.get('v');
   const id = ID_RE.test(c || '') ? c : ID_RE.test(h || '') ? h : crypto.randomBytes(18).toString('base64url');
   if (c !== id) setCookie(req, res, 'tid', id, { maxAge: 365 * 24 * 3600 });
   return id;
@@ -259,6 +260,8 @@ route('POST', '/api/admin/gala', async (req, res) => {
     voiceOn: b.voiceOn === undefined ? undefined : !!b.voiceOn,
     voiceName: typeof b.voiceName === 'string' ? b.voiceName : undefined,
     voiceTest: !!b.voiceTest,
+    sfxOn: b.sfxOn === undefined ? undefined : !!b.sfxOn,
+    sfxTest: !!b.sfxTest,
     intro: b.intro === 'play' || b.intro === 'stop' ? b.intro : undefined,
   });
   json(res, 200, { ok: true });
@@ -370,7 +373,7 @@ route('GET', '/api/admin/export', async (req, res) =>
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf',
+  '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf',
 };
 // Vídeo de la intro: con Range (el navegador lo pide a trozos y puede empezar a verlo antes de bajarlo entero)
 async function serveVideo(req, res) {
