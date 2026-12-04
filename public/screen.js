@@ -22,6 +22,7 @@
       if (!r.ok) throw new Error();
       S = await r.json();
       offset = S.now - Date.now();
+      checkTest();
       ok = true;
     } catch { ok = false; }
     render();
@@ -195,27 +196,24 @@
     set(k, v) { try { localStorage.setItem(k, v); } catch {} },
   };
   const spoken = (name) => String(name).split(/[,(]/)[0].replace(/["“”]/g, '').trim() || name; // "Tomás, por…" se lee solo "Tomás"
-  let soundOn = LS.get('scr_sound') === '1', unlocked = false, voice = null;
+  // Sin controles visibles: la voz (activar, elegir, probar) se maneja desde el panel de admin. Aquí solo se ejecuta lo que diga el servidor.
+  // El navegador exige un clic en la página para poder hablar: basta un clic o una tecla en cualquier punto de /pantalla (el admin ve si ya está activa).
+  let unlocked = false, voice = null, lastTest = null, lastInfo = '';
   const canSpeak = 'speechSynthesis' in window;
+  const vcfg = () => (S && S.voice) || { on: false, name: '', test: 0 };
   // Las voces "naturales" (neuronales, p. ej. Microsoft Álvaro Online en Edge) suenan mucho más profesionales que las del sistema. Se prefieren masculinas y de España.
   const isNeural = (v) => /natural|neural/i.test(v.name) || (v.localService === false && !/google/i.test(v.name));
   const score = (v) => (isNeural(v) ? 8 : 0) + (/google/i.test(v.name) ? 2 : 0) + (/pablo|jorge|diego|enrique|raul|raúl|alvaro|álvaro|carlos|miguel|male|elias|arnau|tomas|tomás|alonso/i.test(v.name) ? 4 : 0) + (/es-ES/i.test(v.lang) ? 1 : 0);
   const esVoices = () => (canSpeak ? speechSynthesis.getVoices().filter((v) => /^es/i.test(v.lang)).sort((a, b) => score(b) - score(a)) : []);
-  const vsel = document.getElementById('vsel');
-  function pickVoice() {
-    if (!canSpeak) return;
-    const list = esVoices(), saved = LS.get('scr_voice');
-    voice = list.find((v) => v.name === saved) || list[0] || null;
-    if (vsel) {
-      vsel.innerHTML = list.map((v) => `<option value="${esc(v.name)}" ${voice && v.name === voice.name ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, ''))}${isNeural(v) ? ' ★' : ''}</option>`).join('') || '<option>Sin voces en español</option>';
-      vsel.hidden = !list.length;
-    }
+  function pickVoice() { // la elegida en el admin; si no hay o no existe aquí, la mejor disponible
+    const list = esVoices();
+    voice = list.find((v) => v.name === vcfg().name) || list[0] || null;
   }
-  if (canSpeak) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-  if (vsel) vsel.addEventListener('change', () => { LS.set('scr_voice', vsel.value); pickVoice(); unlocked = true; paintSnd(); if (!soundOn) { soundOn = true; LS.set('scr_sound', '1'); } say('Y el ganador es… Tarraco Awards.'); });
+  if (canSpeak) { pickVoice(); speechSynthesis.onvoiceschanged = () => { pickVoice(); reportVoices(); }; }
   function say(text, { rate = 0.92, pitch } = {}) {
-    if (!canSpeak || !soundOn || !text) return;
+    if (!canSpeak || !vcfg().on || !text) return;
     try {
+      pickVoice();
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'es-ES'; if (voice) u.voice = voice;
@@ -226,20 +224,22 @@
       speechSynthesis.speak(u);
     } catch {}
   }
-  const snd = document.getElementById('snd');
-  function paintSnd() {
-    if (!snd) return;
-    snd.textContent = !canSpeak ? 'Sin voz en este navegador' : soundOn ? (unlocked ? '🔊 Voz activada' : '🔊 Haz clic para activar la voz') : '🔇 Activar voz';
-    snd.classList.toggle('on', soundOn && unlocked);
+  // Informa al servidor de las voces de este navegador y de si ya está desbloqueado (para que el admin las vea, las elija y las pruebe)
+  function reportVoices() {
+    const voices = esVoices().map((v) => ({ name: v.name, lang: v.lang, neural: isNeural(v) }));
+    fetch('/api/screen/voice-info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voices, unlocked: unlocked && canSpeak }) }).catch(() => {});
   }
-  window.addEventListener('pointerdown', () => { if (!unlocked) { unlocked = true; paintSnd(); } }, { capture: true });
-  window.addEventListener('keydown', () => { unlocked = true; paintSnd(); }, { capture: true });
-  if (snd) snd.addEventListener('click', () => {
-    soundOn = !soundOn; LS.set('scr_sound', soundOn ? '1' : '0'); unlocked = true; paintSnd();
-    if (soundOn) say('Sonido activado. Tarraco Awards.');
-    else if (canSpeak) speechSynthesis.cancel();
-  });
-  paintSnd();
+  const unlock = () => { if (!unlocked) { unlocked = true; reportVoices(); } };
+  window.addEventListener('pointerdown', unlock, { capture: true });
+  window.addEventListener('keydown', unlock, { capture: true });
+  setInterval(reportVoices, 10000);
+  reportVoices();
+  // "Probar voz" desde el admin: cuando cambia la marca de tiempo, la pantalla dice una frase de muestra
+  function checkTest() {
+    const t = vcfg().test;
+    if (lastTest === null) { lastTest = t; return; }
+    if (t !== lastTest) { lastTest = t; say('Y el ganador es… Jonatan, el semidiós. Tarraco Awards.', { rate: 0.85 }); }
+  }
 
   const aur = document.querySelector('.aurora');
   if (aur) for (let i = 0; i < 34; i++) { // confeti de fiesta que sube sin parar

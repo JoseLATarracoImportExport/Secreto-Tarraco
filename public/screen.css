@@ -103,9 +103,3 @@ body.scr{font-size:1rem}
 .scr .pres .pdots i{width:1.9vmin;height:1.9vmin}
 @media (max-aspect-ratio:1/1){.scr .pres.nom1{flex-direction:column;text-align:center}.scr .pres .pbig{height:46vh;max-width:70vw}.scr .pres .pname{text-align:center}}
 
-/* Botón de voz (esquina, discreto) */
-.sndbox{position:fixed;z-index:90;right:1.4vmin;bottom:1.4vmin;display:flex;gap:1vmin;align-items:center;opacity:.35;transition:opacity .2s}
-.sndbox:hover,.sndbox:focus-within{opacity:1}
-.sndbox.quiet{opacity:.15}
-.snd,#vsel{border:1px solid rgba(255,255,255,.35);border-radius:99px;padding:.7vmin 1.8vmin;background:rgba(10,24,36,.7);color:#fff;font:inherit;font-size:1rem;cursor:pointer;max-width:34vw}
-#vsel option{color:#13263a;background:#fff}

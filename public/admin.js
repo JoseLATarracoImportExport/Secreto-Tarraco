@@ -149,7 +149,17 @@
         <label class="chk"><input type="checkbox" data-a="presentmode" ${D.presentMode ? 'checked' : ''}> Presentar a los nominados uno a uno antes de votar (con voz en la pantalla grande)</label>
         <p class="muted">Cuando acaba el tiempo, el servidor cierra solo la votación y el resultado queda oculto hasta que pulses "Revelar".</p>
         <p class="muted">Esta página no hace falta tenerla abierta: el estado vive en el servidor.</p>
-      </div></div>`;
+      </div></div>
+    <div class="card cadm"><h3>Voz de la pantalla grande</h3>
+      <p class="muted">${!D.screen ? '⚠️ La pantalla grande no está conectada. Abre <b>/pantalla</b> en el PC del proyector (mejor con Microsoft Edge: trae voces naturales).'
+        : D.screen.unlocked ? '✅ Pantalla conectada y lista para hablar.'
+        : '⚠️ Pantalla conectada, pero falta <b>un clic (o una tecla) sobre /pantalla</b>: el navegador no deja hablar sin él. Hazlo una vez antes de empezar.'}</p>
+      <label class="chk"><input type="checkbox" data-a="voiceon" ${D.voiceOn ? 'checked' : ''}> Activar la voz (dice el premio, cada nominado y el ganador)</label>
+      <label class="fl" for="vname">Voz (las que tiene el navegador de la pantalla; ★ = natural, suena mejor)</label>
+      <div class="url"><select id="vname" data-a="voicename"><option value="">Automática (la mejor disponible)</option>${((D.screen && D.screen.voices) || []).map((v) => `<option value="${esc(v.name)}" ${v.name === D.voiceName ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, ''))}${v.neural ? ' ★' : ''}</option>`).join('')}</select>
+        <button class="btn sm go" data-a="voicetest" ${D.voiceOn && D.screen ? '' : 'disabled'}>Probar voz</button></div>
+      <p class="muted">"Probar voz" la hace sonar en la pantalla grande, no en este navegador. Solo habla la pantalla grande; los móviles no.</p>
+    </div>`;
   }
 
   function catsView() {
@@ -269,6 +279,7 @@
           await reload();
           break;
         }
+        case 'voicetest': await api('/api/admin/gala', 'POST', { voiceTest: true }); toast('Sonando en la pantalla grande…', true); break;
         case 'savesecs': {
           const n = Number($('#secs').value.trim());
           await api('/api/admin/gala', 'POST', { roundSeconds: n });
@@ -376,6 +387,10 @@
   root.addEventListener('change', (e) => {
     if (e.target.dataset.a === 'allowchange')
       act(async () => { await api('/api/admin/gala', 'POST', { allowChange: e.target.checked }); await reload(); });
+    if (e.target.dataset.a === 'voiceon')
+      act(async () => { await api('/api/admin/gala', 'POST', { voiceOn: e.target.checked }); await reload(); });
+    if (e.target.dataset.a === 'voicename')
+      act(async () => { await api('/api/admin/gala', 'POST', { voiceName: e.target.value }); await reload(); toast('Voz guardada. Pulsa "Probar voz" para oírla en la pantalla', true); });
     if (e.target.dataset.a === 'presentmode')
       act(async () => { await api('/api/admin/gala', 'POST', { presentMode: e.target.checked }); await reload(); });
   });
@@ -407,7 +422,7 @@
     try {
       await load();
       if (tab === 'cats' || tab === 'people') return; // no pisar ediciones en curso
-      if (tab === 'gala' && root.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+      if (tab === 'gala' && root.contains(document.activeElement) && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
       renderTab();
     } catch {}
   }

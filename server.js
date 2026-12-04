@@ -177,6 +177,16 @@ route('POST', '/api/bye', (req, res) => {
   res.writeHead(204, SEC_HEADERS);
   res.end();
 });
+// La pantalla grande informa de las voces de su navegador y si ya puede hablar; el admin las ve y elige. Solo en memoria.
+const screenInfo = { at: 0, voices: [], unlocked: false };
+route('POST', '/api/screen/voice-info', async (req, res) => {
+  const b = await readJson(req);
+  screenInfo.voices = (Array.isArray(b.voices) ? b.voices : []).slice(0, 40)
+    .map((v) => ({ name: String(v.name || '').slice(0, 120), lang: String(v.lang || '').slice(0, 12), neural: !!v.neural })).filter((v) => v.name);
+  screenInfo.unlocked = !!b.unlocked;
+  screenInfo.at = Date.now();
+  json(res, 200, { ok: true });
+});
 route('GET', '/api/screen', async (req, res) =>
   json(res, 200, { ...(await store.publicState(null)), joinUrl: (await publicUrl()) + '/' }));
 route('GET', '/api/qr.svg', async (req, res) => {
@@ -227,7 +237,8 @@ route('POST', '/api/admin/logout', async (req, res) => {
   json(res, 200, { ok: true });
 });
 route('GET', '/api/admin/overview', async (req, res) =>
-  json(res, 200, { ...(await store.overview()), publicUrl: await publicUrl(), connected: presentCount() }), true);
+  json(res, 200, { ...(await store.overview()), publicUrl: await publicUrl(), connected: presentCount(),
+    screen: screenInfo.at > Date.now() - 30000 ? screenInfo : null }), true);
 route('POST', '/api/admin/gala', async (req, res) => {
   const b = await readJson(req);
   await store.control({
@@ -236,6 +247,9 @@ route('POST', '/api/admin/gala', async (req, res) => {
     seconds: b.seconds, roundSeconds: b.roundSeconds,
     allowChange: b.allowChange === undefined ? undefined : !!b.allowChange,
     presentMode: b.presentMode === undefined ? undefined : !!b.presentMode,
+    voiceOn: b.voiceOn === undefined ? undefined : !!b.voiceOn,
+    voiceName: typeof b.voiceName === 'string' ? b.voiceName : undefined,
+    voiceTest: !!b.voiceTest,
   });
   json(res, 200, { ok: true });
 }, true);

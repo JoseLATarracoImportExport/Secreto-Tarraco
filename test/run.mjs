@@ -400,6 +400,23 @@ try {
     eq((await overview()).presentMode, false);
   });
 
+  console.log('\n— Voz de la pantalla (se maneja desde el admin)');
+  await t('el admin activa/elige/prueba la voz; la pantalla recibe la config y reporta sus voces', async () => {
+    eq((await state(rid())).voice, { on: false, name: '', test: 0 });
+    eq((await overview()).screen ?? null, null, 'sin pantalla conectada');
+    const info = await call('POST', '/api/screen/voice-info', { body: { voices: [{ name: 'Microsoft Alvaro Online (Natural)', lang: 'es-ES', neural: true }, { name: '' }], unlocked: true } });
+    eq(info.status, 200);
+    const o = await overview(); eq(o.screen.voices.length, 1); eq(o.screen.unlocked, true);
+    eq((await gala({ voiceOn: true, voiceName: 'Microsoft Alvaro Online (Natural)' })).status, 200);
+    let v = (await call('GET', '/api/screen')).data.voice;
+    eq(v.on, true); eq(v.name, 'Microsoft Alvaro Online (Natural)'); eq(v.test, 0);
+    eq((await gala({ voiceTest: true })).status, 200);
+    ok((await call('GET', '/api/screen')).data.voice.test > 0, 'marca de prueba');
+    eq((await overview()).voiceOn, true);
+    eq((await gala({ voiceOn: false, voiceName: '' })).status, 200);
+    eq((await call('GET', '/api/screen')).data.voice.on, false);
+  });
+
   console.log('\n— Trucar el resultado (ajuste de votos)');
   await t('"hacer ganador" y ajustes ±: cambian el resultado en vivo, también ya revelado', async () => {
     const c = await admin('POST', '/api/admin/categories', { name: 'Truco' });
