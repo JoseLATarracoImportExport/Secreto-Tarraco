@@ -185,7 +185,7 @@
         : '⚠️ Pantalla conectada, pero falta <b>un clic (o una tecla) sobre /pantalla</b>: el navegador no deja hablar sin él. Hazlo una vez antes de empezar.'}</p>
       <label class="chk"><input type="checkbox" data-a="voiceon" ${D.voiceOn ? 'checked' : ''}> Activar la voz (dice el premio, cada nominado y el ganador)</label>
       <label class="fl" for="vname">Voz (las que tiene el navegador de la pantalla; ★ = natural, suena mejor)</label>
-      <div class="url"><select id="vname" data-a="voicename"><option value="@clips" ${D.voiceName === '@clips' ? 'selected' : ''}>🎙️ Locutor profesional (voz grabada, la más natural)</option><option value="">Automática (la mejor disponible)</option>${((D.screen && D.screen.voices) || []).map((v) => `<option value="${esc(v.name)}" ${v.name === D.voiceName ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, ''))}${v.neural ? ' ★' : ''}</option>`).join('')}</select>
+      <div class="url"><select id="vname" data-a="voicename"><option value="">Automática (la mejor disponible)</option><option value="@clips" ${D.voiceName === '@clips' ? 'selected' : ''}>🎙️ Locutor profesional (voz grabada, la más natural)</option>${((D.screen && D.screen.voices) || []).map((v) => `<option value="${esc(v.name)}" ${v.name === D.voiceName ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, ''))}${v.neural ? ' ★' : ''}</option>`).join('')}</select>
         <button class="btn sm go" data-a="voicetest" ${D.voiceOn && D.screen ? '' : 'disabled'}>Probar voz</button></div>
       <p class="muted">"Probar voz" la hace sonar en la pantalla grande, no en este navegador. Solo habla la pantalla grande; los móviles no.</p>
     </div>
