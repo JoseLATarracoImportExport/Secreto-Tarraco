@@ -203,6 +203,7 @@ body.fan ::selection{background:var(--teal);color:#fff}
 .fan .spinner{border-color:rgba(255,255,255,.25);border-top-color:#fff}
 .fan .view>.spinner{margin:auto}
 @media (min-width:640px){.fan .nominees{gap:18px}}
+@media (max-width:639px){.fan .nominees{flex:none;align-self:center;height:86%;width:88%;margin:0 auto}} /* tarjetas de nominados algo más pequeñas en móvil */
 @media (prefers-reduced-motion:reduce){
   .aurora .blob,.aurora .beam,.aurora .sp,.metal,.emblem .ring,.emblem img,.fan .cta::after,.fan .res li.lead::after,.trophy-wrap::before,.dots i,.timer.low .tn,.locked .trophy-wrap{animation:none!important}
   .fan .trophy path{stroke-dashoffset:0;animation:none}
