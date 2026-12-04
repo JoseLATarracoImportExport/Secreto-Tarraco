@@ -128,7 +128,9 @@
       else if (kind.startsWith('reveal') && S.round.winners.length && !fired.has(kind)) {
         fired.add(kind); celebrate();
         const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
-        setTimeout(() => say((w.length > 1 ? 'Empate. ' : 'El ganador es. ') + w.map((n) => spoken(n.name)).join(', y '), { rate: 0.78 }), 1100);
+        // locución de presentador: primero la frase, una pausa y después el nombre
+        setTimeout(() => say(w.length > 1 ? '¡Empate!' : 'Y el ganador es…', { rate: 0.85 }), 700);
+        setTimeout(() => say(w.map((n) => spoken(n.name)).join(', y '), { rate: 0.8 }), 2900);
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
         say(n ? spoken(n.name) : r.category.name, { rate: n ? 0.8 : 0.88 });
@@ -195,19 +197,32 @@
   const spoken = (name) => String(name).split(/[,(]/)[0].replace(/["“”]/g, '').trim() || name; // "Tomás, por…" se lee solo "Tomás"
   let soundOn = LS.get('scr_sound') === '1', unlocked = false, voice = null;
   const canSpeak = 'speechSynthesis' in window;
+  // Las voces "naturales" (neuronales, p. ej. Microsoft Álvaro Online en Edge) suenan mucho más profesionales que las del sistema. Se prefieren masculinas y de España.
+  const isNeural = (v) => /natural|neural/i.test(v.name) || (v.localService === false && !/google/i.test(v.name));
+  const score = (v) => (isNeural(v) ? 8 : 0) + (/google/i.test(v.name) ? 2 : 0) + (/pablo|jorge|diego|enrique|raul|raúl|alvaro|álvaro|carlos|miguel|male|elias|arnau|tomas|tomás|alonso/i.test(v.name) ? 4 : 0) + (/es-ES/i.test(v.lang) ? 1 : 0);
+  const esVoices = () => (canSpeak ? speechSynthesis.getVoices().filter((v) => /^es/i.test(v.lang)).sort((a, b) => score(b) - score(a)) : []);
+  const vsel = document.getElementById('vsel');
   function pickVoice() {
     if (!canSpeak) return;
-    const es = speechSynthesis.getVoices().filter((v) => /^es/i.test(v.lang));
-    voice = es.find((v) => /pablo|jorge|diego|enrique|raul|raúl|alvaro|álvaro|carlos|miguel|male|google espa/i.test(v.name)) || es[0] || null;
+    const list = esVoices(), saved = LS.get('scr_voice');
+    voice = list.find((v) => v.name === saved) || list[0] || null;
+    if (vsel) {
+      vsel.innerHTML = list.map((v) => `<option value="${esc(v.name)}" ${voice && v.name === voice.name ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, ''))}${isNeural(v) ? ' ★' : ''}</option>`).join('') || '<option>Sin voces en español</option>';
+      vsel.hidden = !list.length;
+    }
   }
   if (canSpeak) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-  function say(text, { rate = 0.85, pitch = 0.1 } = {}) {
+  if (vsel) vsel.addEventListener('change', () => { LS.set('scr_voice', vsel.value); pickVoice(); unlocked = true; paintSnd(); if (!soundOn) { soundOn = true; LS.set('scr_sound', '1'); } say('Y el ganador es… Tarraco Awards.'); });
+  function say(text, { rate = 0.92, pitch } = {}) {
     if (!canSpeak || !soundOn || !text) return;
     try {
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'es-ES'; if (voice) u.voice = voice;
-      u.pitch = pitch; u.rate = rate; u.volume = 1; // pitch bajo = voz grave (depende de la voz instalada)
+      // Voz neuronal: tono natural (se ignora el pitch). Voz básica del sistema: un poco más grave, sin pasarse (muy bajo suena a robot).
+      u.pitch = voice && isNeural(voice) ? 1 : pitch ?? 0.6;
+      u.rate = voice && isNeural(voice) ? Math.min(1, rate + 0.05) : rate - 0.05;
+      u.volume = 1;
       speechSynthesis.speak(u);
     } catch {}
   }
