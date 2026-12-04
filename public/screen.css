@@ -108,3 +108,7 @@ body.scr{font-size:1rem}
 video#intro{pointer-events:none;position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#000;z-index:9999}
 video#intro[hidden]{display:none}
 video#intro::-webkit-media-controls,video#intro::-webkit-media-controls-enclosure,video#intro::-webkit-media-controls-panel{display:none!important}
+#introgate{position:fixed;inset:0;z-index:10000;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;cursor:pointer}
+#introgate[hidden]{display:none}
+#introgate b{display:block;font-weight:300;font-size:5vmin}
+#introgate span{display:block;margin-top:1.5vmin;font-size:2.4vmin;opacity:.7}

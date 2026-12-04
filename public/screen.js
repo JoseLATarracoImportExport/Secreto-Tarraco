@@ -22,6 +22,7 @@
       if (!r.ok) throw new Error();
       S = await r.json();
       offset = S.now - Date.now();
+      if (S.build) { if (build === null) build = S.build; else if (S.build !== build && introState !== 'playing') return location.reload(); }
       checkTest();
       checkIntro();
       ok = true;
@@ -199,7 +200,7 @@
   const spoken = (name) => String(name).split(/[,(]/)[0].replace(/["“”]/g, '').trim() || name; // "Tomás, por…" se lee solo "Tomás"
   // Sin controles visibles: la voz (activar, elegir, probar) se maneja desde el panel de admin. Aquí solo se ejecuta lo que diga el servidor.
   // El navegador exige un clic en la página para poder hablar: basta un clic o una tecla en cualquier punto de /pantalla (el admin ve si ya está activa).
-  let unlocked = false, voice = null, lastTest = null, lastInfo = '', lastIntro = null, introEl = null, introState = 'ready';
+  let unlocked = false, voice = null, lastTest = null, lastInfo = '', lastIntro = null, introEl = null, introState = 'ready', build = null, gate = null;
   const canSpeak = 'speechSynthesis' in window;
   const vcfg = () => (S && S.voice) || { on: false, name: '', test: 0 };
   // Las voces "naturales" (neuronales, p. ej. Microsoft Álvaro Online en Edge) suenan mucho más profesionales que las del sistema. Se prefieren masculinas y de España.
@@ -284,13 +285,23 @@
     return introEl;
   }
   function closeIntro(st) {
-    const v = introVideo(); v.pause(); v.hidden = true; introState = st; document.body.style.cursor = '';
+    const v = introVideo(); v.pause(); v.hidden = true; introState = st; document.body.style.cursor = ''; if (gate) gate.hidden = true;
     reportVoices();
   }
   async function playIntro() {
     const v = introVideo(); stopAll();
     v.currentTime = 0; v.muted = false; v.volume = 1; v.hidden = false;
-    try { await v.play(); introState = 'playing'; } catch (e) { v.hidden = true; introState = 'blocked ' + ((e && e.name) || '?'); }
+    try { await v.play(); introState = 'playing'; if (gate) gate.hidden = true; }
+    catch (e) { // el navegador no deja dar sonido sin un clic previo en la página: se muestra un aviso y el primer clic la arranca
+      v.hidden = true; introState = 'blocked ' + ((e && e.name) || '?');
+      if (!gate) {
+        gate = document.createElement('div'); gate.id = 'introgate';
+        gate.innerHTML = '<div><b>Haz clic aquí para iniciar la intro</b><span>El navegador exige un clic para poder dar sonido</span></div>';
+        gate.addEventListener('click', () => { gate.hidden = true; playIntro(); });
+        document.body.appendChild(gate);
+      }
+      gate.hidden = false;
+    }
     if (introState === 'playing') document.body.style.cursor = 'none';
     reportVoices();
   }
@@ -299,7 +310,7 @@
     if (lastIntro === null) { lastIntro = i.ts; introVideo(); return; } // al abrir/recargar no se repite una orden vieja
     if (i.ts === lastIntro) return;
     lastIntro = i.ts;
-    if (i.play) playIntro(); else closeIntro('ready');
+    if (i.play) { introState = 'starting'; reportVoices(); playIntro(); } else closeIntro('ready');
   }
 
   const aur = document.querySelector('.aurora');

@@ -337,7 +337,19 @@
           break;
         }
         case 'playclip': new Audio('/api/voice/clip?t=' + encodeURIComponent(D.voiceClips.lines[Number(el.dataset.i)].text) + '&r=' + Date.now()).play().catch(() => toast('No se pudo reproducir')); break;
-        case 'intro-play': await api('/api/admin/gala', 'POST', { intro: 'play' }); toast('Intro lanzada en la pantalla grande', true); break;
+        case 'intro-play': {
+          await api('/api/admin/gala', 'POST', { intro: 'play' }); toast('Enviada a la pantalla grande…', true);
+          let msg = 'La pantalla grande no responde: abre /pantalla en el proyector y recárgala (F5).';
+          for (let i = 0; i < 9; i++) { // espera a que la pantalla confirme qué ha pasado
+            await new Promise((r) => setTimeout(r, 700)); await load();
+            const s = D.screen && D.screen.intro;
+            if (!D.screen) { msg = 'La pantalla grande no está conectada: abre /pantalla en el proyector.'; break; }
+            if (s === 'playing') { msg = null; toast('▶ Sonando en la pantalla grande', true); break; }
+            if (/^blocked/.test(s || '')) { msg = 'El navegador de la pantalla pide un clic para dar sonido: haz clic sobre /pantalla (ahí sale un aviso) y la intro arranca.'; break; }
+          }
+          renderTab(); if (msg) toast(msg);
+          break;
+        }
         case 'intro-stop': await api('/api/admin/gala', 'POST', { intro: 'stop' }); toast('Intro parada', true); break;
         case 'voicetest': await api('/api/admin/gala', 'POST', { voiceTest: true }); toast('Sonando en la pantalla grande…', true); break;
         case 'savesecs': {

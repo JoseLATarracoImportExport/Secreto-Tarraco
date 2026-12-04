@@ -195,8 +195,9 @@ route('GET', '/api/voice/clip', async (req, res) => {
   if (!f) return send(res, 404, 'No encontrado');
   send(res, 200, f.data, { 'Content-Type': f.mime, 'Cache-Control': 'public, max-age=86400' });
 });
+const BOOT = Date.now(); // cambia en cada arranque/despliegue: una /pantalla abierta con código viejo se recarga sola
 route('GET', '/api/screen', async (req, res) =>
-  json(res, 200, { ...(await store.publicState(null)), joinUrl: (await publicUrl()) + '/' }));
+  json(res, 200, { ...(await store.publicState(null)), joinUrl: (await publicUrl()) + '/', build: BOOT }));
 route('GET', '/api/qr.svg', async (req, res) => {
   const svg = await QRCode.toString((await publicUrl()) + '/', { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
   send(res, 200, svg, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' });
