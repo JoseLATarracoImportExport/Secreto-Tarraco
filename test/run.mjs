@@ -443,7 +443,7 @@ try {
     eq((await call('GET', '/api/screen')).data.voice.sfx, false); eq((await overview()).sfxOn, false);
     eq((await gala({ sfxOn: true, sfxTest: true })).status, 200);
     const v = (await call('GET', '/api/screen')).data.voice; eq(v.sfx, true); ok(v.sfxTest > 0, 'marca de prueba');
-    for (const n of ['join1', 'lobby', 'category', 'nominee', 'open', 'tick', 'tick2', 'vote', 'lock', 'win', 'final']) {
+    for (const n of ['join1', 'lobby', 'category', 'nominee', 'open', 'tick', 'tick2', 'vote', 'lock', 'ganador', 'final']) {
       const r = await fetch(BASE + '/sfx/' + n + '.mp3'); eq(r.status, 200, n); eq(r.headers.get('content-type'), 'audio/mpeg'); ok((await r.arrayBuffer()).byteLength > 2000, n + ' con contenido');
     }
   });

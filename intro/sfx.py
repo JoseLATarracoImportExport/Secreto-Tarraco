@@ -118,12 +118,7 @@ FX["vote"] = render([(0, bell(1480, .35), 1, 0)], .35, 0.1, .5, 0.18)
 # votación cerrada: golpe grave + cierre metálico
 t = tt(int(.2 * SR)); clack = signal.sosfilt(bp(500, 4200), rng.standard_normal(len(t))) * np.exp(-t * 45)
 FX["lock"] = render([(0, boom(1.4, 95, 40, .5), .9, 0), (0, clack, .5, 0), (.1, clack * .6, .4, .1)], 1.5, 0.2, 1.0, 0.8)
-# ganador: subida breve -> golpe + acorde luminoso + destellos
-chordC = [48, 55, 60, 64, 67, 72]
-FX["win"] = render([(0, riser(.46), .55, 0), (.45, boom(2.4, 70, 36, .6), 1.0, 0), (.45, crash(2.6, .32), 1, 0)]
-    + [(.46, brass(mtof(m), 2.8), .13, (-.5, .5, -.25, .25, 0, .1)[i]) for i, m in enumerate(chordC)]
-    + [(.5 + k * .12, bell(mtof(m), 2.4), .5, ((-.3, .3)[k % 2])) for k, m in enumerate((84, 88, 91, 96))]
-    + [(.55, sparkle(2.4, 18), 1, 0)], 4.2, 0.3, 2.2, 0.9)
+# (el ganador tiene su propia pieza: intro/ganador.py)
 # final de la gala: tres acordes crecientes con timbales y remate
 ev = []
 for t0, chord, g in ((0, [41, 53, 57, 60, 65], .7), (1.35, [43, 55, 59, 62, 67], .8), (2.7, [48, 55, 60, 64, 67, 72], 1.0)):

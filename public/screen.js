@@ -132,11 +132,11 @@
       if (kind === 'lobby') sfx('lobby');
       if (kind === 'final') { fired.add(kind); sfx('final'); confetti(220); later(() => say('Estos son los ganadores de los Tarraco Awards. Enhorabuena a todos.'), 1500); }
       else if (kind.startsWith('reveal') && S.round.winners.length && !fired.has(kind)) {
-        fired.add(kind); sfx('win'); celebrate();
+        fired.add(kind); const epic = winnerMusic(); celebrate(epic ? 2550 : 0); // con la música épica, el golpe cae a los 3,0 s
         const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
         // locución de presentador: primero la frase, una pausa y después el nombre
         setTimeout(() => say(w.length > 1 ? '¡Empate!' : 'Y el ganador es…'), 700);
-        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', spoken(n.name)] : [spoken(n.name)]))), 2900);
+        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', spoken(n.name)] : [spoken(n.name)]))), epic ? 3250 : 2900);
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
         sfx(n ? 'nominee' : 'category');
@@ -194,10 +194,11 @@
       setTimeout(() => p.remove(), 6000);
     }
   }
-  function celebrate() {
-    setTimeout(() => { const fl = document.createElement('div'); fl.className = 'flash'; document.body.appendChild(fl); setTimeout(() => fl.remove(), 1200); confetti(180); }, 450);
-    setTimeout(() => confetti(140), 1600);
-    setTimeout(() => confetti(100), 3000);
+  function celebrate(delay = 0) { // delay: espera hasta el golpe de la música; el remate (11 s) lanza otra ráfaga
+    setTimeout(() => { const fl = document.createElement('div'); fl.className = 'flash'; document.body.appendChild(fl); setTimeout(() => fl.remove(), 1200); confetti(180); }, 450 + delay);
+    setTimeout(() => confetti(140), 1600 + delay);
+    setTimeout(() => confetti(100), 3000 + delay);
+    if (delay) { setTimeout(() => confetti(120), 5500 + delay); setTimeout(() => { confetti(200); confetti(120); }, 8000 + delay + 450); }
   }
 
   // ---------- Voz grave (Web Speech del navegador; hay que activarla una vez con un clic) ----------
@@ -241,7 +242,7 @@
   }
   // ---------- Efectos de sonido (solo la pantalla grande; los móviles no suenan) ----------
   // Cortos y sin pisar a la voz: suenan justo antes (la voz entra con un pequeño retraso). Hay que activarlos una vez con el mismo clic que la voz.
-  const SFX = ['join1', 'join2', 'join3', 'lobby', 'category', 'nominee', 'open', 'tick', 'tick2', 'vote', 'lock', 'win', 'final'];
+  const SFX = ['join1', 'join2', 'join3', 'lobby', 'category', 'nominee', 'open', 'tick', 'tick2', 'vote', 'lock', 'ganador', 'final'];
   const rawSfx = {}, bufs = {};
   let actx = null;
   const sfxOn = () => !!(S && S.voice && S.voice.sfx);
@@ -272,9 +273,22 @@
     if (!mSrc) return;
     if (actx.state === 'suspended') actx.resume().catch(() => {});
     const speaking = audio && !audio.paused && !audio.ended;
-    mGain.gain.setTargetAtTime(introState === 'playing' ? 0 : vol * 0.8 * (speaking ? 0.3 : 1), actx.currentTime, 0.6);
+    mGain.gain.setTargetAtTime(introState === 'playing' ? 0 : vol * 0.8 * (speaking ? 0.3 : 1) * (performance.now() < duckUntil ? 0.15 : 1), actx.currentTime, 0.6);
   }
   setInterval(musicTick, 400);
+  // Música épica del ganador (public/sfx/ganador.mp3, ver intro/ganador.py): subida hasta el golpe a los 3,0 s, "drop" y remate a los 11 s.
+  // Baja un poco mientras se dice el nombre, y la música de fondo se aparta mientras dura. Devuelve true si suena.
+  let duckUntil = 0;
+  function winnerMusic(force = false) {
+    if (!actx || !bufs.ganador || introState === 'playing' || (!force && !sfxOn())) return false;
+    if (actx.state === 'suspended') actx.resume().catch(() => {});
+    const s = actx.createBufferSource(), g = actx.createGain(), t = actx.currentTime;
+    s.buffer = bufs.ganador; s.connect(g); g.connect(actx.destination);
+    g.gain.setValueAtTime(0.9, t); g.gain.setValueAtTime(0.9, t + 3.15); g.gain.linearRampToValueAtTime(0.55, t + 3.35);
+    g.gain.setValueAtTime(0.55, t + 6.2); g.gain.linearRampToValueAtTime(0.9, t + 7.2);
+    s.start(t); duckUntil = performance.now() + 15500;
+    return true;
+  }
   const limited = (ms) => { let t = 0; return (fn) => { const n = performance.now(); if (n - t >= ms) { t = n; fn(); } }; };
   const joinLimit = limited(350), voteLimit = limited(220);
   const joinSfx = () => joinLimit(() => sfx('join' + (1 + Math.floor(Math.random() * 3))));
@@ -292,7 +306,7 @@
   function checkTest() {
     const sx = vcfg().sfxTest;
     if (lastSfxTest === null) lastSfxTest = sx;
-    else if (sx !== lastSfxTest) { lastSfxTest = sx; sfx('open', 1, true); setTimeout(() => sfx('win', 1, true), 2000); }
+    else if (sx !== lastSfxTest) { lastSfxTest = sx; sfx('open', 1, true); setTimeout(() => winnerMusic(true), 2000); }
     const t = vcfg().test;
     if (lastTest === null) { lastTest = t; return; }
     if (t !== lastTest) { lastTest = t; say('Y el ganador es…'); }
