@@ -262,7 +262,7 @@
   function checkTest() {
     const t = vcfg().test;
     if (lastTest === null) { lastTest = t; return; }
-    if (t !== lastTest) { lastTest = t; say('Y el ganador es… Tarraco Awards.', { rate: 0.85 }); }
+    if (t !== lastTest) { lastTest = t; say('Y el ganador es…', { rate: 0.85 }); }
   }
 
   const aur = document.querySelector('.aurora');

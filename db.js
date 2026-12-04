@@ -70,7 +70,7 @@ const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp3: 'au
 // ---------- Locutor: locuciones mp3 (hechas en ElevenLabs y subidas desde el admin) guardadas en la BD ----------
 // "Tomás, por…" se lee solo "Tomás". Misma regla que public/screen.js (spoken).
 export const spoken = (name) => String(name).split(/[,(]/)[0].replace(/["“”]/g, '').trim() || String(name);
-const FIXED_LINES = ['Abierta la votación.', 'Y el ganador es…', '¡Empate!', 'y', 'Estos son los ganadores de los Tarraco Awards. Enhorabuena a todos.', 'Y el ganador es… Tarraco Awards.'];
+const FIXED_LINES = ['Abierta la votación.', 'Y el ganador es…', '¡Empate!', 'y', 'Estos son los ganadores de los Tarraco Awards. Enhorabuena a todos.'];
 const clipName = (text) => 'v-' + crypto.createHash('sha1').update(text).digest('hex').slice(0, 24) + '.mp3';
 // Frases que necesita la gala: premios, nombres de nominados y frases fijas
 const scriptOf = (cats, noms) => [...new Set([
