@@ -105,5 +105,6 @@ body.scr{font-size:1rem}
 
 
 /* Intro en vídeo (pantalla completa, por encima de todo) */
-video#intro{position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#000;z-index:9999}
+video#intro{pointer-events:none;position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#000;z-index:9999}
 video#intro[hidden]{display:none}
+video#intro::-webkit-media-controls,video#intro::-webkit-media-controls-enclosure,video#intro::-webkit-media-controls-panel{display:none!important}

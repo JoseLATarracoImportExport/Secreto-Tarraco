@@ -277,21 +277,21 @@
     if (!introEl) {
       introEl = document.createElement('video');
       introEl.id = 'intro'; introEl.src = '/video/intro.mp4'; introEl.preload = 'auto'; introEl.playsInline = true; introEl.hidden = true;
+      introEl.controls = false; introEl.disablePictureInPicture = true; introEl.disableRemotePlayback = true; introEl.setAttribute('controlslist', 'nodownload nofullscreen noremoteplayback'); // sin ningún control visible: se maneja desde el admin
       introEl.addEventListener('ended', () => closeIntro('ended'));
       document.body.appendChild(introEl);
     }
     return introEl;
   }
   function closeIntro(st) {
-    const v = introVideo(); v.pause(); v.hidden = true; introState = st;
-    if (document.fullscreenElement === v) document.exitFullscreen().catch(() => {});
+    const v = introVideo(); v.pause(); v.hidden = true; introState = st; document.body.style.cursor = '';
     reportVoices();
   }
   async function playIntro() {
     const v = introVideo(); stopAll();
     v.currentTime = 0; v.muted = false; v.volume = 1; v.hidden = false;
     try { await v.play(); introState = 'playing'; } catch (e) { v.hidden = true; introState = 'blocked ' + ((e && e.name) || '?'); }
-    if (introState === 'playing' && !document.fullscreenElement && v.requestFullscreen) v.requestFullscreen().catch(() => {});
+    if (introState === 'playing') document.body.style.cursor = 'none';
     reportVoices();
   }
   function checkIntro() {
