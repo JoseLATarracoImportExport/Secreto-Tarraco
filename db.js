@@ -74,7 +74,7 @@ const FIXED_LINES = ['Abierta la votación.', 'Y el ganador es…', '¡Empate!',
 const clipName = (text) => 'v-' + crypto.createHash('sha1').update(text).digest('hex').slice(0, 24) + '.mp3';
 // Frases que necesita la gala: premios, nombres de nominados y frases fijas
 const scriptOf = (cats, noms) => [...new Set([
-  ...cats.filter((c) => c.active).map((c) => c.name),
+  ...cats.filter((c) => c.active).flatMap((c) => [c.name, c.description].filter(Boolean)), // título y texto del premio
   ...noms.filter((n) => cats.some((c) => c.active && c.id === n.category_id)).map((n) => spoken(n.name)),
   ...FIXED_LINES,
 ])];

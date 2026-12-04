@@ -140,7 +140,7 @@
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
         sfx(n ? 'nominee' : 'category');
-        later(() => say(n ? spoken(n.name) : r.category.name, { rate: n ? 0.8 : 0.88 }), n ? 350 : 900);
+        later(() => say(n ? spoken(n.name) : [r.category.name, r.category.description], { rate: n ? 0.8 : 0.88, sep: '. ' }), n ? 350 : 900);
       } else if (kind.startsWith('round') && !fired.has(kind)) { fired.add(kind); sfx('open'); later(() => say('Abierta la votación.', { rate: 0.9 }), 700); }
       else if (kind.startsWith('locked')) sfx('lock');
     }
@@ -244,9 +244,9 @@
     const list = (Array.isArray(text) ? text : [text]).filter(Boolean);
     if (!vcfg().on || !list.length) return;
     stopAll();
-    if (vcfg().name !== '@clips') return speak(list.join(' '), opts);
+    if (vcfg().name !== '@clips') return speak(list.join(opts.sep || ' '), opts);
     const my = token;
-    playClips(list, my).then((ok) => { if (!ok && my === token) speak(list.join(' '), opts); });
+    playClips(list, my).then((ok) => { if (!ok && my === token) speak(list.join(opts.sep || ' '), opts); });
   }
   function speak(text, { rate = 0.92, pitch } = {}) {
     if (!canSpeak || !text) return;

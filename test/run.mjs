@@ -465,11 +465,11 @@ try {
 
   console.log('\n— Locutor profesional (mp3 subidos desde el admin)');
   await t('lista de frases, subida de mp3, servido y validación', async () => {
-    const vc = await admin('POST', '/api/admin/categories', { name: 'Voz' });
+    const vc = await admin('POST', '/api/admin/categories', { name: 'Voz', description: 'Texto del premio de voz.' });
     for (const n of ['Uno, el primero', 'Dos']) await admin('POST', `/api/admin/categories/${vc.data.id}/nominees`, { name: n });
     let o = await overview();
     const lines = o.voiceClips.lines.map((l) => l.text);
-    ok(lines.includes('Voz') && lines.includes('Uno') && lines.includes('Y el ganador es…'), 'premio, nombre recortado y frase fija');
+    ok(lines.includes('Voz') && lines.includes('Texto del premio de voz.') && lines.includes('Uno') && lines.includes('Y el ganador es…'), 'premio, nombre recortado y frase fija');
     eq(o.voiceClips.ready, 0);
     const mp3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(900, 1)]);
     const up = (text, body, extra) => call('POST', '/api/admin/voice/clip?t=' + encodeURIComponent(text), { raw: body, cookie: adminCookie, ...extra });
