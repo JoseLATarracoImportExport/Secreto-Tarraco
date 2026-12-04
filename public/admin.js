@@ -30,6 +30,13 @@
     try { await fn(); if (okMsg) toast(okMsg, true); } catch (e) { toast(e.message); }
   };
 
+  // Progreso de la subida de locuciones (queda en pantalla aunque se redibuje la pestaña)
+  let upl = null;
+  const clipProg = () => !upl ? '' : `<div class="muted" style="margin:10px 0">
+    <progress max="${upl.total}" value="${upl.done}" style="width:100%;height:18px"></progress>
+    <div>${upl.done < upl.total ? `Subiendo ${upl.done + 1} de ${upl.total}: ${esc(upl.cur)}…` : `Terminado: ${upl.ok} subidas de ${upl.total}.`}${upl.bad.length ? `<br>⚠️ Fallaron: ${upl.bad.map(esc).join(' · ')}` : ''}</div></div>`;
+  const showProg = () => { const el = $('#clipprog'); if (el) el.innerHTML = clipProg(); };
+
   // ---------- login ----------
   function renderLogin() {
     root.innerHTML = `<div class="login"><form class="card" id="lf">
@@ -165,6 +172,7 @@
         <p class="muted"><b>${c.ready}/${c.need}</b> locuciones subidas. 1) Descarga la lista. 2) Crea cada frase en ElevenLabs y descarga el mp3. 3) Renombra cada archivo con su número (<b>01.mp3</b>, <b>02.mp3</b>…). 4) Súbelos todos juntos. Si falta alguna, la pantalla usa la voz del navegador. Si cambias premios o nombres, vuelve a descargar la lista y sube solo las nuevas.</p>
         <div class="btns"><button class="btn sm" data-a="cliplist">Descargar lista de frases</button>
           <label class="btn sm go" for="clipfiles">Subir mp3…</label><input type="file" id="clipfiles" accept="audio/mpeg,.mp3" multiple hidden></div>
+        <div id="clipprog">${clipProg()}</div>
         <details><summary class="muted">Ver las ${c.need} frases</summary>
           ${c.lines.map((l, i) => `<div class="rrow"><span>${String(i + 1).padStart(2, '0')} · ${esc(l.text)}</span><span>${l.ready ? `✅ <button class="btn sm" data-a="playclip" data-i="${i}">▶</button>` : '⬜'}</span></div>`).join('')}
         </details></div>`; })()}`;
@@ -410,14 +418,18 @@
     if (e.target.id === 'clipfiles') {
       const files = [...e.target.files]; e.target.value = '';
       act(async () => {
-        const lines = D.voiceClips.lines; let ok = 0; const bad = [];
-        for (const f of files) {
+        const lines = D.voiceClips.lines;
+        upl = { total: files.length, done: 0, ok: 0, cur: '', bad: [] };
+        showProg();
+        for (const f of files.sort((a, b) => parseInt(a.name, 10) - parseInt(b.name, 10))) {
+          upl.cur = f.name; showProg();
           const l = lines[parseInt(f.name, 10) - 1]; // el número con el que empieza el nombre (01.mp3 → frase 1)
-          if (!l) { bad.push(f.name); continue; }
-          try { await api('/api/admin/voice/clip?t=' + encodeURIComponent(l.text), 'POST', undefined, f); ok++; } catch (err) { bad.push(f.name + ' (' + err.message + ')'); }
+          if (!l) upl.bad.push(f.name + ' (sin número de frase válido)');
+          else try { await api('/api/admin/voice/clip?t=' + encodeURIComponent(l.text), 'POST', undefined, f); upl.ok++; } catch (err) { upl.bad.push(f.name + ' (' + err.message + ')'); }
+          upl.done++; showProg();
         }
         await reload();
-        toast(`${ok} locuciones subidas` + (bad.length ? `. Sin subir: ${bad.join(', ')}` : ''), !bad.length);
+        toast(`${upl.ok} locuciones subidas` + (upl.bad.length ? ', con fallos (míralos en la tarjeta)' : ''), !upl.bad.length);
       });
     }
     if (e.target.dataset.a === 'presentmode')
