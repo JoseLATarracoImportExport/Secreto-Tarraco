@@ -127,6 +127,7 @@
   const screenStatus = () => !D.screen ? ['bad', 'Sin conexión', 'Abre /pantalla en el PC del proyector (mejor con Microsoft Edge: trae voces naturales).']
     : !D.screen.unlocked ? ['warn', 'Falta un clic', 'Haz un clic (o pulsa una tecla) sobre /pantalla: sin él el navegador no deja sonar ni la voz ni el vídeo.']
     : ['ok', 'Lista', 'Conectada y con el sonido permitido.'];
+  const musicSlider = () => `<div class="vrow"><label class="chk">Música de fondo <input type="range" data-a="musicvol" min="0" max="100" step="5" value="${D.musicVol}"></label><span class="muted">${D.musicVol ? D.musicVol + '%' : 'sin música'}</span></div>`;
   const introStatus = () => { const s = D.screen && D.screen.intro; return s === 'playing' ? 'Sonando ahora' : s === 'starting' ? 'Arrancando…' : /^blocked/.test(s || '') ? 'Bloqueada: falta un clic sobre /pantalla' : s === 'ended' ? 'Terminada' : 'Lista'; };
 
   // Estado en la barra fija: se ve desde cualquier pestaña
@@ -147,7 +148,8 @@
       <div class="btns two vrow"><label class="chk"><input type="checkbox" data-a="voiceon" ${D.voiceOn ? 'checked' : ''}> Voz</label>
         <button class="btn sm" data-a="voicetest" ${D.voiceOn && D.screen ? '' : 'disabled'}>Probar voz</button></div>
       <div class="btns two vrow"><label class="chk"><input type="checkbox" data-a="sfxon" ${D.sfxOn ? 'checked' : ''}> Efectos</label>
-        <button class="btn sm" data-a="sfxtest" ${D.sfxOn && D.screen ? '' : 'disabled'}>Probar efectos</button></div></div>`;
+        <button class="btn sm" data-a="sfxtest" ${D.sfxOn && D.screen ? '' : 'disabled'}>Probar efectos</button></div>
+      ${musicSlider()}</div>`;
   }
 
   function roundsCard() {
@@ -213,6 +215,9 @@
         <div class="url"><select id="vname" data-a="voicename"><option value="">Automática (la mejor disponible)</option><option value="@clips" ${D.voiceName === '@clips' ? 'selected' : ''}>🎙️ Locutor profesional (voz grabada, la más natural)</option>${((D.screen && D.screen.voices) || []).map((v) => `<option value="${esc(v.name)}" ${v.name === D.voiceName ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, ''))}${v.neural ? ' ★' : ''}</option>`).join('')}</select>
           <button class="btn sm go" data-a="voicetest" ${D.voiceOn && D.screen ? '' : 'disabled'}>Probar voz</button></div>
         <p class="muted">"Probar voz" suena en la pantalla grande, no en este navegador. Los móviles no hablan.</p></div>
+      <div class="card"><h3>Música de fondo</h3>
+        ${musicSlider()}
+        <p class="muted">Música suave y continua en la pantalla grande (sala de espera, rondas y final). Baja sola mientras habla la voz y se para durante la intro en vídeo. 0 = sin música. Empieza tras el primer clic en /pantalla.</p></div>
       <div class="card"><h3>Efectos de sonido</h3>
         <label class="chk"><input type="checkbox" data-a="sfxon" ${D.sfxOn ? 'checked' : ''}> Activar los efectos de la gala</label>
         <div class="btns"><button class="btn sm go" data-a="sfxtest" ${D.sfxOn && D.screen ? '' : 'disabled'}>Probar efectos</button></div>
@@ -487,6 +492,7 @@
       }
     });
   });
+  root.addEventListener('input', (e) => { if (e.target.dataset.a === 'musicvol') e.target.closest('.vrow').lastElementChild.textContent = e.target.value > 0 ? e.target.value + '%' : 'sin música'; });
   root.addEventListener('change', (e) => {
     if (e.target.dataset.a === 'allowchange')
       act(async () => { await api('/api/admin/gala', 'POST', { allowChange: e.target.checked }); await reload(); });
@@ -494,6 +500,10 @@
       act(async () => { await api('/api/admin/gala', 'POST', { voiceOn: e.target.checked }); await reload(); });
     if (e.target.dataset.a === 'sfxon')
       act(async () => { await api('/api/admin/gala', 'POST', { sfxOn: e.target.checked }); await reload(); });
+    if (e.target.dataset.a === 'musicvol') {
+      const v = Number(e.target.value);
+      act(async () => { await api('/api/admin/gala', 'POST', { musicVol: v }); await reload(); });
+    }
     if (e.target.dataset.a === 'voicename')
       act(async () => { await api('/api/admin/gala', 'POST', { voiceName: e.target.value }); await reload(); toast('Voz guardada. Pulsa "Probar voz" para oírla en la pantalla', true); });
     if (e.target.dataset.a === 'presentmode')

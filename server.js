@@ -262,6 +262,7 @@ route('POST', '/api/admin/gala', async (req, res) => {
     voiceTest: !!b.voiceTest,
     sfxOn: b.sfxOn === undefined ? undefined : !!b.sfxOn,
     sfxTest: !!b.sfxTest,
+    musicVol: b.musicVol === undefined ? undefined : Number(b.musicVol),
     intro: b.intro === 'play' || b.intro === 'stop' ? b.intro : undefined,
   });
   json(res, 200, { ok: true });

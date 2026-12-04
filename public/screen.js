@@ -277,7 +277,7 @@
   function startAudio() {
     if (actx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (AC) { actx = new AC(); SFX.forEach(decodeSfx); }
+    if (AC) { actx = new AC(); SFX.forEach(decodeSfx); decodeMusic(); }
   }
   function sfx(name, vol = 1, force = false) {
     if (!actx || !bufs[name] || introState === 'playing' || (!force && !sfxOn())) return;
@@ -285,6 +285,23 @@
     const s = actx.createBufferSource(), g = actx.createGain();
     s.buffer = bufs[name]; g.gain.value = 0.85 * vol; s.connect(g); g.connect(actx.destination); s.start();
   }
+  // Música de fondo: bucle suave (public/sfx/ambiente.mp3). Baja mientras habla la voz y se calla durante la intro en vídeo. Volumen desde el admin (0 = sin música).
+  let mRaw = null, mBuf = null, mSrc = null, mGain = null;
+  fetch('/sfx/ambiente.mp3').then((r) => r.arrayBuffer()).then((ab) => { mRaw = ab; decodeMusic(); }).catch(() => {});
+  function decodeMusic() { if (actx && mRaw && !mBuf) actx.decodeAudioData(mRaw.slice(0)).then((b) => { mBuf = b; }).catch(() => {}); }
+  function musicTick() {
+    if (!actx || !mBuf) return;
+    const vol = Math.max(0, Math.min(100, Number(S && S.voice && S.voice.music) || 0)) / 100;
+    if (vol > 0 && !mSrc) {
+      mGain = actx.createGain(); mGain.gain.value = 0; mSrc = actx.createBufferSource();
+      mSrc.buffer = mBuf; mSrc.loop = true; mSrc.connect(mGain); mGain.connect(actx.destination); mSrc.start();
+    }
+    if (!mSrc) return;
+    if (actx.state === 'suspended') actx.resume().catch(() => {});
+    const speaking = (audio && !audio.paused && !audio.ended) || (canSpeak && speechSynthesis.speaking);
+    mGain.gain.setTargetAtTime(introState === 'playing' ? 0 : vol * 0.8 * (speaking ? 0.3 : 1), actx.currentTime, 0.6);
+  }
+  setInterval(musicTick, 400);
   const limited = (ms) => { let t = 0; return (fn) => { const n = performance.now(); if (n - t >= ms) { t = n; fn(); } }; };
   const joinLimit = limited(350), voteLimit = limited(220);
   const joinSfx = () => joinLimit(() => sfx('join' + (1 + Math.floor(Math.random() * 3))));

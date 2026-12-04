@@ -95,7 +95,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     qq('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value', [k, String(v)]);
   const num = (S, k) => Number(S[k]) || 0;
 
-  for (const [k, v] of [['secret', crypto.randomBytes(32).toString('hex')], ['phase', 'off'], ['allow_change', '1'], ['round_seconds', '30'], ['present_mode', '1'], ['pres_idx', '-1'], ['round_ms', '0'], ['voice_on', '0'], ['voice_name', ''], ['voice_test', '0'], ['sfx_on', '1'], ['sfx_test', '0'], ['intro', '']])
+  for (const [k, v] of [['secret', crypto.randomBytes(32).toString('hex')], ['phase', 'off'], ['allow_change', '1'], ['round_seconds', '30'], ['present_mode', '1'], ['pres_idx', '-1'], ['round_ms', '0'], ['voice_on', '0'], ['voice_name', ''], ['voice_test', '0'], ['sfx_on', '1'], ['sfx_test', '0'], ['music_vol', '30'], ['intro', '']])
     await q('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING', [k, v]);
   const secret = await getSetting('secret');
 
@@ -185,7 +185,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     const phase = S.phase;
     const present = getPresent();
     // voice: ajustes de la voz de la pantalla grande (se eligen en el panel de admin; test = marca de tiempo para "Probar voz")
-    const base = { phase, version, allowChange: S.allow_change === '1', present, voice: { on: S.voice_on === '1', name: S.voice_name || '', test: Number(S.voice_test) || 0, sfx: S.sfx_on !== '0', sfxTest: Number(S.sfx_test) || 0 },
+    const base = { phase, version, allowChange: S.allow_change === '1', present, voice: { on: S.voice_on === '1', name: S.voice_name || '', test: Number(S.voice_test) || 0, sfx: S.sfx_on !== '0', sfxTest: Number(S.sfx_test) || 0, music: Number(S.music_vol) || 0 },
       // intro: orden de reproducir/parar el vídeo de la pantalla grande (ts = marca de tiempo de la última orden)
       intro: { play: String(S.intro || '').startsWith('p'), ts: Number(String(S.intro || '').slice(2)) || 0 } };
     if (phase === 'off') return { state: base };
@@ -292,6 +292,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       voiceOn: S.voice_on === '1',
       voiceName: S.voice_name || '',
       sfxOn: S.sfx_on !== '0',
+      musicVol: Number(S.music_vol) || 0,
       presIdx: num(S, 'pres_idx'),
       nextCategoryId: await nextUnplayed(S),
       people,
@@ -355,11 +356,12 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     putClip,
     getClip: (text) => getFile(clipName(String(text))),
     // Mando de la gala (estilo Kahoot): off -> lobby -> round -> locked -> reveal -> (next) ... -> final
-    async control({ action, categoryId, seconds, roundSeconds, allowChange, presentMode, voiceOn, voiceName, voiceTest, sfxOn, sfxTest, intro }) {
+    async control({ action, categoryId, seconds, roundSeconds, allowChange, presentMode, voiceOn, voiceName, voiceTest, sfxOn, sfxTest, musicVol, intro }) {
       if (voiceOn !== undefined) await setSetting('voice_on', voiceOn ? '1' : '0');
       if (voiceName !== undefined) await setSetting('voice_name', String(voiceName).slice(0, 120));
       if (voiceTest) await setSetting('voice_test', Date.now());
       if (sfxOn !== undefined) await setSetting('sfx_on', sfxOn ? '1' : '0');
+      if (musicVol !== undefined) await setSetting('music_vol', Math.max(0, Math.min(100, Math.round(Number(musicVol) || 0))));
       if (sfxTest) await setSetting('sfx_test', Date.now());
       if (intro) await setSetting('intro', (intro === 'play' ? 'p:' : 's:') + Date.now());
       if (allowChange !== undefined) await setSetting('allow_change', allowChange ? '1' : '0');

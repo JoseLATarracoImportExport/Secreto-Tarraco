@@ -402,7 +402,7 @@ try {
 
   console.log('\n— Voz de la pantalla (se maneja desde el admin)');
   await t('el admin activa/elige/prueba la voz; la pantalla recibe la config y reporta sus voces', async () => {
-    eq((await state(rid())).voice, { on: false, name: '', test: 0, sfx: true, sfxTest: 0 });
+    eq((await state(rid())).voice, { on: false, name: '', test: 0, sfx: true, sfxTest: 0, music: 30 });
     eq((await overview()).screen ?? null, null, 'sin pantalla conectada');
     const info = await call('POST', '/api/screen/voice-info', { body: { voices: [{ name: 'Microsoft Alvaro Online (Natural)', lang: 'es-ES', neural: true }, { name: '' }], unlocked: true } });
     eq(info.status, 200);
@@ -446,6 +446,14 @@ try {
     for (const n of ['join1', 'lobby', 'category', 'nominee', 'open', 'tick', 'tick2', 'vote', 'lock', 'win', 'final']) {
       const r = await fetch(BASE + '/sfx/' + n + '.mp3'); eq(r.status, 200, n); eq(r.headers.get('content-type'), 'audio/mpeg'); ok((await r.arrayBuffer()).byteLength > 2000, n + ' con contenido');
     }
+  });
+  await t('música de fondo: 30 % por defecto, el admin la sube/baja/apaga (0-100) y el mp3 se sirve', async () => {
+    eq((await overview()).musicVol, 30);
+    eq((await gala({ musicVol: 55 })).status, 200); eq((await call('GET', '/api/screen')).data.voice.music, 55);
+    await gala({ musicVol: 500 }); eq((await overview()).musicVol, 100, 'tope 100');
+    await gala({ musicVol: -4 }); eq((await overview()).musicVol, 0, 'suelo 0 = sin música');
+    await gala({ musicVol: 30 });
+    const r = await fetch(BASE + '/sfx/ambiente.mp3'); eq(r.status, 200); ok((await r.arrayBuffer()).byteLength > 100000, 'con contenido');
   });
 
   console.log('\n— Intro en vídeo (la lanza el admin; la pantalla la reproduce)');
