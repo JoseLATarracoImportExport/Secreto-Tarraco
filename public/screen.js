@@ -135,13 +135,13 @@
         fired.add(kind); sfx('win'); celebrate();
         const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
         // locución de presentador: primero la frase, una pausa y después el nombre
-        setTimeout(() => say(w.length > 1 ? '¡Empate!' : 'Y el ganador es…', { rate: 0.85 }), 700);
-        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', spoken(n.name)] : [spoken(n.name)])), { rate: 0.8 }), 2900);
+        setTimeout(() => say(w.length > 1 ? '¡Empate!' : 'Y el ganador es…'), 700);
+        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', spoken(n.name)] : [spoken(n.name)]))), 2900);
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
         sfx(n ? 'nominee' : 'category');
-        later(() => say(n ? spoken(n.name) : [r.category.name, r.category.description], { rate: n ? 0.8 : 0.88, sep: '. ' }), n ? 350 : 900);
-      } else if (kind.startsWith('round') && !fired.has(kind)) { fired.add(kind); sfx('open'); later(() => say('Abierta la votación.', { rate: 0.9 }), 700); }
+        later(() => say(n ? spoken(n.name) : [r.category.name, r.category.description]), n ? 350 : 900);
+      } else if (kind.startsWith('round') && !fired.has(kind)) { fired.add(kind); sfx('open'); later(() => say('Abierta la votación.'), 700); }
       else if (kind.startsWith('locked')) sfx('lock');
     }
     const bars = app.querySelectorAll('.bar i[data-w]');
@@ -208,24 +208,13 @@
   const spoken = (name) => String(name).split(/[,(]/)[0].replace(/["“”]/g, '').trim() || name; // "Tomás, por…" se lee solo "Tomás"
   // Sin controles visibles: la voz (activar, elegir, probar) se maneja desde el panel de admin. Aquí solo se ejecuta lo que diga el servidor.
   // El navegador exige un clic en la página para poder hablar: basta un clic o una tecla en cualquier punto de /pantalla (el admin ve si ya está activa).
-  let unlocked = false, voice = null, lastTest = null, lastInfo = '', lastIntro = null, introEl = null, introState = 'ready', build = null, gate = null, lastSfxTest = null;
-  const canSpeak = 'speechSynthesis' in window;
+  let unlocked = false, lastTest = null, lastInfo = '', lastIntro = null, introEl = null, introState = 'ready', build = null, gate = null, lastSfxTest = null;
   const vcfg = () => (S && S.voice) || { on: false, name: '', test: 0 };
-  // Las voces "naturales" (neuronales, p. ej. Microsoft Álvaro Online en Edge) suenan mucho más profesionales que las del sistema. Se prefieren masculinas y de España.
-  const isNeural = (v) => /natural|neural/i.test(v.name) || (v.localService === false && !/google/i.test(v.name));
-  const score = (v) => (isNeural(v) ? 8 : 0) + (/google/i.test(v.name) ? 2 : 0) + (/pablo|jorge|diego|enrique|raul|raúl|alvaro|álvaro|carlos|miguel|male|elias|arnau|tomas|tomás|alonso/i.test(v.name) ? 4 : 0) + (/es-ES/i.test(v.lang) ? 1 : 0);
-  const esVoices = () => (canSpeak ? speechSynthesis.getVoices().filter((v) => /^es/i.test(v.lang)).sort((a, b) => score(b) - score(a)) : []);
-  function pickVoice() { // la elegida en el admin; si no hay o no existe aquí, la mejor disponible
-    const list = esVoices();
-    voice = list.find((v) => v.name === vcfg().name) || list[0] || null;
-  }
-  if (canSpeak) { pickVoice(); speechSynthesis.onvoiceschanged = () => { pickVoice(); reportVoices(); }; }
-  // Locutor profesional: audios mp3 subidos desde el admin. Se elige en el admin con el valor '@clips'; si falta alguno, habla la voz del navegador.
+  // Solo suena la voz grabada (mp3 subidos desde el admin): no hay voz sintética del navegador. Si falta la grabación de una frase, esa frase se omite.
   let audio = null, token = 0, lastPlay = null;
   const stopAll = () => {
     token++;
     if (audio) { const a = audio; audio = null; a.pause(); if (a.onended) a.onended(); }
-    if (canSpeak) try { speechSynthesis.cancel(); } catch {}
   };
   async function playClips(list, my) {
     for (const t of list) {
@@ -236,35 +225,19 @@
       const err = await new Promise((res) => { a.onended = () => res(''); a.onerror = () => res('error de audio ' + (a.error ? a.error.code : '?')); a.play().catch((e) => res((e && e.name) || 'bloqueado')); });
       lastPlay = { text: t, ok: !err, err };
       reportVoices();
-      if (err) return false;
+      if (err && !/^error de audio/.test(err)) return false; // bloqueado por el navegador: no insiste; frase sin mp3: pasa a la siguiente
     }
     return true;
   }
-  function say(text, opts = {}) {
+  function say(text) {
     const list = (Array.isArray(text) ? text : [text]).filter(Boolean);
     if (!vcfg().on || !list.length) return;
     stopAll();
-    if (vcfg().name !== '@clips') return speak(list.join(opts.sep || ' '), opts);
-    const my = token;
-    playClips(list, my).then((ok) => { if (!ok && my === token) speak(list.join(opts.sep || ' '), opts); });
+    playClips(list, token);
   }
-  function speak(text, { rate = 0.92, pitch } = {}) {
-    if (!canSpeak || !text) return;
-    try {
-      pickVoice();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'es-ES'; if (voice) u.voice = voice;
-      // Voz neuronal: tono natural (se ignora el pitch). Voz básica del sistema: un poco más grave, sin pasarse (muy bajo suena a robot).
-      u.pitch = voice && isNeural(voice) ? 1 : pitch ?? 0.6;
-      u.rate = voice && isNeural(voice) ? Math.min(1, rate + 0.05) : rate - 0.05;
-      u.volume = 1;
-      speechSynthesis.speak(u);
-    } catch {}
-  }
-  // Informa al servidor de las voces de este navegador y de si ya está desbloqueado (para que el admin las vea, las elija y las pruebe)
+  // Informa al servidor de si la pantalla ya está desbloqueada, de lo último que sonó y del estado de la intro (para que el admin lo vea)
   function reportVoices() {
-    const voices = esVoices().map((v) => ({ name: v.name, lang: v.lang, neural: isNeural(v) }));
-    fetch('/api/screen/voice-info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voices, unlocked, last: lastPlay, intro: introState }) }).catch(() => {});
+    fetch('/api/screen/voice-info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unlocked, last: lastPlay, intro: introState }) }).catch(() => {});
   }
   // ---------- Efectos de sonido (solo la pantalla grande; los móviles no suenan) ----------
   // Cortos y sin pisar a la voz: suenan justo antes (la voz entra con un pequeño retraso). Hay que activarlos una vez con el mismo clic que la voz.
@@ -298,7 +271,7 @@
     }
     if (!mSrc) return;
     if (actx.state === 'suspended') actx.resume().catch(() => {});
-    const speaking = (audio && !audio.paused && !audio.ended) || (canSpeak && speechSynthesis.speaking);
+    const speaking = audio && !audio.paused && !audio.ended;
     mGain.gain.setTargetAtTime(introState === 'playing' ? 0 : vol * 0.8 * (speaking ? 0.3 : 1), actx.currentTime, 0.6);
   }
   setInterval(musicTick, 400);
@@ -322,7 +295,7 @@
     else if (sx !== lastSfxTest) { lastSfxTest = sx; sfx('open', 1, true); setTimeout(() => sfx('win', 1, true), 2000); }
     const t = vcfg().test;
     if (lastTest === null) { lastTest = t; return; }
-    if (t !== lastTest) { lastTest = t; say('Y el ganador es…', { rate: 0.85 }); }
+    if (t !== lastTest) { lastTest = t; say('Y el ganador es…'); }
   }
 
   // Intro en vídeo: la lanza o para el admin; se ve a pantalla completa y con audio. Se precarga al abrir /pantalla para que arranque al instante.

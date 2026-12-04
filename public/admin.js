@@ -211,10 +211,8 @@
         <p class="muted">Se ve a pantalla completa y con audio solo en la pantalla grande. Dura 1 minuto y al acabar vuelve sola a la gala.</p></div>
       <div class="card"><h3>Voz de la pantalla</h3>
         <label class="chk"><input type="checkbox" data-a="voiceon" ${D.voiceOn ? 'checked' : ''}> Activar la voz (dice el premio, cada nominado y el ganador)</label>
-        <label class="fl" for="vname">Voz (★ = natural, suena mejor)</label>
-        <div class="url"><select id="vname" data-a="voicename"><option value="">Automática (la mejor disponible)</option><option value="@clips" ${D.voiceName === '@clips' ? 'selected' : ''}>🎙️ Locutor profesional (voz grabada, la más natural)</option>${((D.screen && D.screen.voices) || []).map((v) => `<option value="${esc(v.name)}" ${v.name === D.voiceName ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, ''))}${v.neural ? ' ★' : ''}</option>`).join('')}</select>
-          <button class="btn sm go" data-a="voicetest" ${D.voiceOn && D.screen ? '' : 'disabled'}>Probar voz</button></div>
-        <p class="muted">"Probar voz" suena en la pantalla grande, no en este navegador. Los móviles no hablan.</p></div>
+        <div class="btns"><button class="btn sm go" data-a="voicetest" ${D.voiceOn && D.screen ? '' : 'disabled'}>Probar voz</button></div>
+        <p class="muted">Solo suena la voz grabada por ti (tarjeta "Locutor profesional"); no hay voz del ordenador. "Probar voz" suena en la pantalla grande, no en este navegador. Los móviles no hablan. Si a una frase le falta el mp3, se queda en silencio.</p></div>
       <div class="card"><h3>Música de fondo</h3>
         ${musicSlider()}
         <p class="muted">Música suave y continua en la pantalla grande (sala de espera, rondas y final). Baja sola mientras habla la voz y se para durante la intro en vídeo. 0 = sin música. Empieza tras el primer clic en /pantalla.</p></div>
@@ -223,7 +221,7 @@
         <div class="btns"><button class="btn sm go" data-a="sfxtest" ${D.sfxOn && D.screen ? '' : 'disabled'}>Probar efectos</button></div>
         <p class="muted">Suenan solo en la pantalla grande: conexiones al QR, presentación de cada premio y nominado, apertura de la votación, cuenta atrás (últimos 5 s), votos que entran, cierre, ganador y final. Si la voz está activa, los efectos suenan justo antes de que hable. "Probar efectos" hace sonar la apertura y el ganador.</p></div>
       <div class="card"><h3>Locutor profesional (mp3 propios)</h3>
-        <p class="muted"><b>${c.ready}/${c.need}</b> locuciones subidas. Si falta alguna, la pantalla usa la voz del navegador.</p>
+        <p class="muted"><b>${c.ready}/${c.need}</b> locuciones subidas. Si falta alguna, esa frase no suena.</p>
         <div class="btns"><button class="btn sm" data-a="cliplist">1 · Descargar lista de frases</button><button class="btn sm go" data-a="clippick">2 · Subir mp3…</button></div>
         <div id="clipprog">${clipProg()}</div>
         <details class="help"><summary>Cómo se hace y ver las ${c.need} frases</summary>
@@ -504,8 +502,6 @@
       const v = Number(e.target.value);
       act(async () => { await api('/api/admin/gala', 'POST', { musicVol: v }); await reload(); });
     }
-    if (e.target.dataset.a === 'voicename')
-      act(async () => { await api('/api/admin/gala', 'POST', { voiceName: e.target.value }); await reload(); toast('Voz guardada. Pulsa "Probar voz" para oírla en la pantalla', true); });
     if (e.target.dataset.a === 'presentmode')
       act(async () => { await api('/api/admin/gala', 'POST', { presentMode: e.target.checked }); await reload(); });
   });
