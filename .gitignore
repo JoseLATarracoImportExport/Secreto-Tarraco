@@ -3,3 +3,5 @@ data/
 temp_files_IA/
 *.log
 .env
+intro/work/
+intro/out/

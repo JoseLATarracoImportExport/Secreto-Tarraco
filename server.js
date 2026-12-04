@@ -184,6 +184,7 @@ route('POST', '/api/screen/voice-info', async (req, res) => {
   screenInfo.voices = (Array.isArray(b.voices) ? b.voices : []).slice(0, 40)
     .map((v) => ({ name: String(v.name || '').slice(0, 120), lang: String(v.lang || '').slice(0, 12), neural: !!v.neural })).filter((v) => v.name);
   screenInfo.unlocked = !!b.unlocked;
+  screenInfo.intro = ['playing', 'ended', 'ready'].includes(b.intro) ? b.intro : String(b.intro || '').slice(0, 60);
   if (b.last && typeof b.last === 'object') screenInfo.last = { text: String(b.last.text || '').slice(0, 80), ok: !!b.last.ok, err: String(b.last.err || '').slice(0, 80) };
   screenInfo.at = Date.now();
   json(res, 200, { ok: true });
@@ -257,6 +258,7 @@ route('POST', '/api/admin/gala', async (req, res) => {
     voiceOn: b.voiceOn === undefined ? undefined : !!b.voiceOn,
     voiceName: typeof b.voiceName === 'string' ? b.voiceName : undefined,
     voiceTest: !!b.voiceTest,
+    intro: b.intro === 'play' || b.intro === 'stop' ? b.intro : undefined,
   });
   json(res, 200, { ok: true });
 }, true);
@@ -369,7 +371,26 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf',
 };
+// Vídeo de la intro: con Range (el navegador lo pide a trozos y puede empezar a verlo antes de bajarlo entero)
+async function serveVideo(req, res) {
+  const file = path.join(PUBLIC_DIR, 'video', 'intro.mp4');
+  let st;
+  try { st = await fs.promises.stat(file); } catch { return send(res, 404, 'No encontrado'); }
+  const h = { ...SEC_HEADERS, 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=3600' };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  let start = 0, end = st.size - 1, code = 200;
+  if (m && (m[1] || m[2])) {
+    if (m[1]) { start = Number(m[1]); if (m[2]) end = Math.min(Number(m[2]), end); } else start = Math.max(0, st.size - Number(m[2]));
+    if (start > end) { res.writeHead(416, { ...SEC_HEADERS, 'Content-Range': 'bytes */' + st.size }); return res.end(); }
+    code = 206; h['Content-Range'] = `bytes ${start}-${end}/${st.size}`;
+  }
+  h['Content-Length'] = end - start + 1;
+  res.writeHead(code, h);
+  if (req.method === 'HEAD') return res.end();
+  fs.createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
+}
 async function serveStatic(req, res, pathname) {
+  if (pathname === '/video/intro.mp4') return serveVideo(req, res);
   let root = PUBLIC_DIR, rel = pathname, cache = 'no-cache';
   if (pathname === '/') rel = '/index.html';
   else if (pathname === '/admin') rel = '/admin.html';

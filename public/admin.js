@@ -190,6 +190,16 @@
         <button class="btn sm go" data-a="voicetest" ${D.voiceOn && D.screen ? '' : 'disabled'}>Probar voz</button></div>
       <p class="muted">"Probar voz" la hace sonar en la pantalla grande, no en este navegador. Solo habla la pantalla grande; los móviles no.</p>
     </div>
+    <div class="card cadm"><h3>Intro en vídeo</h3>
+      <p class="muted">${!D.screen ? '⚠️ La pantalla grande no está conectada (abre <b>/pantalla</b> en el PC del proyector).'
+        : !D.screen.unlocked ? '⚠️ Falta <b>un clic (o una tecla) sobre /pantalla</b> para que el navegador deje sonar el audio. Hazlo una vez antes de empezar.'
+        : D.screen.intro === 'playing' ? '▶️ Reproduciéndose ahora en la pantalla grande.'
+        : /^blocked/.test(D.screen.intro || '') ? '❌ El navegador bloqueó el vídeo (' + esc(D.screen.intro) + '). Haz clic en /pantalla y vuelve a lanzarlo.'
+        : '✅ Pantalla lista.'}</p>
+      <div class="url"><button class="btn sm go" data-a="intro-play" ${D.screen ? '' : 'disabled'}>▶ Reproducir intro en la pantalla</button>
+        <button class="btn sm" data-a="intro-stop" ${D.screen ? '' : 'disabled'}>⏹ Parar</button></div>
+      <p class="muted">Se ve en pantalla completa y con audio solo en la pantalla grande. Si no entra en pantalla completa, pulsa <b>F11</b> una vez en /pantalla. Dura 1 minuto; al acabar vuelve sola a la gala.</p>
+    </div>
     ${(() => { const c = D.voiceClips || { need: 0, ready: 0, lines: [] };
       return `<div class="card cadm"><h3>Locutor profesional (mp3 propios)</h3>
         <p class="muted"><b>${c.ready}/${c.need}</b> locuciones subidas. 1) Descarga la lista. 2) Crea cada frase en ElevenLabs y descarga el mp3. 3) Renombra cada archivo con su número (<b>01.mp3</b>, <b>02.mp3</b>…). 4) Súbelos todos juntos. Si falta alguna, la pantalla usa la voz del navegador. Si cambias premios o nombres, vuelve a descargar la lista y sube solo las nuevas.</p>
@@ -327,6 +337,8 @@
           break;
         }
         case 'playclip': new Audio('/api/voice/clip?t=' + encodeURIComponent(D.voiceClips.lines[Number(el.dataset.i)].text) + '&r=' + Date.now()).play().catch(() => toast('No se pudo reproducir')); break;
+        case 'intro-play': await api('/api/admin/gala', 'POST', { intro: 'play' }); toast('Intro lanzada en la pantalla grande', true); break;
+        case 'intro-stop': await api('/api/admin/gala', 'POST', { intro: 'stop' }); toast('Intro parada', true); break;
         case 'voicetest': await api('/api/admin/gala', 'POST', { voiceTest: true }); toast('Sonando en la pantalla grande…', true); break;
         case 'savesecs': {
           const n = Number($('#secs').value.trim());

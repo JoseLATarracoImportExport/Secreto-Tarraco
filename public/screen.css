@@ -103,3 +103,7 @@ body.scr{font-size:1rem}
 .scr .pres .pdots i{width:1.9vmin;height:1.9vmin}
 @media (max-aspect-ratio:1/1){.scr .pres.nom1{flex-direction:column;text-align:center}.scr .pres .pbig{height:46vh;max-width:70vw}.scr .pres .pname{text-align:center}}
 
+
+/* Intro en vídeo (pantalla completa, por encima de todo) */
+video#intro{position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#000;z-index:9999}
+video#intro[hidden]{display:none}

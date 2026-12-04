@@ -417,6 +417,21 @@ try {
     eq((await call('GET', '/api/screen')).data.voice.on, false);
   });
 
+  console.log('\n— Intro en vídeo (la lanza el admin; la pantalla la reproduce)');
+  await t('el admin lanza/para la intro y el vídeo se sirve entero y por trozos (Range)', async () => {
+    eq((await call('GET', '/api/screen')).data.intro, { play: false, ts: 0 });
+    eq((await gala({ intro: 'play' })).status, 200);
+    let i = (await call('GET', '/api/screen')).data.intro; eq(i.play, true); ok(i.ts > 0, 'marca de tiempo');
+    eq((await gala({ intro: 'stop' })).status, 200);
+    i = (await call('GET', '/api/screen')).data.intro; eq(i.play, false);
+    const full = await fetch(BASE + '/video/intro.mp4'); eq(full.status, 200); eq(full.headers.get('content-type'), 'video/mp4');
+    const total = Number(full.headers.get('content-length')); ok(total > 1e6, 'vídeo grande'); await full.body.cancel();
+    const part = await fetch(BASE + '/video/intro.mp4', { headers: { range: 'bytes=0-99' } });
+    eq(part.status, 206); eq(part.headers.get('content-range'), `bytes 0-99/${total}`); eq((await part.arrayBuffer()).byteLength, 100);
+    const tail = await fetch(BASE + '/video/intro.mp4', { headers: { range: 'bytes=-10' } }); eq(tail.status, 206); eq((await tail.arrayBuffer()).byteLength, 10);
+    eq((await fetch(BASE + '/video/intro.mp4', { headers: { range: 'bytes=99999999999-' } })).status, 416);
+  });
+
   console.log('\n— Locutor profesional (mp3 subidos desde el admin)');
   await t('lista de frases, subida de mp3, servido y validación', async () => {
     const vc = await admin('POST', '/api/admin/categories', { name: 'Voz' });

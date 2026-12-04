@@ -23,6 +23,7 @@
       S = await r.json();
       offset = S.now - Date.now();
       checkTest();
+      checkIntro();
       ok = true;
     } catch { ok = false; }
     render();
@@ -198,7 +199,7 @@
   const spoken = (name) => String(name).split(/[,(]/)[0].replace(/["“”]/g, '').trim() || name; // "Tomás, por…" se lee solo "Tomás"
   // Sin controles visibles: la voz (activar, elegir, probar) se maneja desde el panel de admin. Aquí solo se ejecuta lo que diga el servidor.
   // El navegador exige un clic en la página para poder hablar: basta un clic o una tecla en cualquier punto de /pantalla (el admin ve si ya está activa).
-  let unlocked = false, voice = null, lastTest = null, lastInfo = '';
+  let unlocked = false, voice = null, lastTest = null, lastInfo = '', lastIntro = null, introEl = null, introState = 'ready';
   const canSpeak = 'speechSynthesis' in window;
   const vcfg = () => (S && S.voice) || { on: false, name: '', test: 0 };
   // Las voces "naturales" (neuronales, p. ej. Microsoft Álvaro Online en Edge) suenan mucho más profesionales que las del sistema. Se prefieren masculinas y de España.
@@ -254,9 +255,11 @@
   // Informa al servidor de las voces de este navegador y de si ya está desbloqueado (para que el admin las vea, las elija y las pruebe)
   function reportVoices() {
     const voices = esVoices().map((v) => ({ name: v.name, lang: v.lang, neural: isNeural(v) }));
-    fetch('/api/screen/voice-info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voices, unlocked, last: lastPlay }) }).catch(() => {});
+    fetch('/api/screen/voice-info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voices, unlocked, last: lastPlay, intro: introState }) }).catch(() => {});
   }
   const unlock = () => { if (!unlocked) { unlocked = true; reportVoices(); } };
+  // El primer clic también pone toda la página en pantalla completa (solo un gesto del usuario puede hacerlo): así la intro, lanzada luego desde el admin, ocupa todo el proyector.
+  window.addEventListener('pointerdown', () => { if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }, { capture: true });
   window.addEventListener('pointerdown', unlock, { capture: true });
   window.addEventListener('keydown', unlock, { capture: true });
   setInterval(reportVoices, 10000);
@@ -266,6 +269,37 @@
     const t = vcfg().test;
     if (lastTest === null) { lastTest = t; return; }
     if (t !== lastTest) { lastTest = t; say('Y el ganador es…', { rate: 0.85 }); }
+  }
+
+  // Intro en vídeo: la lanza o para el admin; se ve a pantalla completa y con audio. Se precarga al abrir /pantalla para que arranque al instante.
+  // (Si el navegador niega la pantalla completa porque no hubo clic reciente, el vídeo igualmente tapa toda la ventana: pulsa F11 una vez en el proyector.)
+  function introVideo() {
+    if (!introEl) {
+      introEl = document.createElement('video');
+      introEl.id = 'intro'; introEl.src = '/video/intro.mp4'; introEl.preload = 'auto'; introEl.playsInline = true; introEl.hidden = true;
+      introEl.addEventListener('ended', () => closeIntro('ended'));
+      document.body.appendChild(introEl);
+    }
+    return introEl;
+  }
+  function closeIntro(st) {
+    const v = introVideo(); v.pause(); v.hidden = true; introState = st;
+    if (document.fullscreenElement === v) document.exitFullscreen().catch(() => {});
+    reportVoices();
+  }
+  async function playIntro() {
+    const v = introVideo(); stopAll();
+    v.currentTime = 0; v.muted = false; v.volume = 1; v.hidden = false;
+    try { await v.play(); introState = 'playing'; } catch (e) { v.hidden = true; introState = 'blocked ' + ((e && e.name) || '?'); }
+    if (introState === 'playing' && !document.fullscreenElement && v.requestFullscreen) v.requestFullscreen().catch(() => {});
+    reportVoices();
+  }
+  function checkIntro() {
+    const i = (S && S.intro) || { play: false, ts: 0 };
+    if (lastIntro === null) { lastIntro = i.ts; introVideo(); return; } // al abrir/recargar no se repite una orden vieja
+    if (i.ts === lastIntro) return;
+    lastIntro = i.ts;
+    if (i.play) playIntro(); else closeIntro('ready');
   }
 
   const aur = document.querySelector('.aurora');

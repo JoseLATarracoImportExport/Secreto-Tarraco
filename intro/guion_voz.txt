@@ -1,0 +1,39 @@
+Una frase por archivo de voz. Nombra cada audio con su número: 01.mp3, 02.mp3... y déjalos en intro/voz/
+Entre paréntesis, el segundo del vídeo en que empieza (la frase debe durar menos que hasta la siguiente).
+
+01  (3.2 s, hueco de 3.4 s)
+Buenas noches, compañeros.
+
+02  (6.6 s, hueco de 3.8 s)
+Esta noche no es una cena cualquiera.
+
+03  (10.4 s, hueco de 3.6 s)
+Esta noche… se hace justicia.
+
+04  (14.0 s, hueco de 6.0 s)
+Un año de reuniones eternas, mesas con vida propia y modelitos de pasarela.
+
+05  (20.0 s, hueco de 7.5 s)
+De coletillas que ya son parte del mobiliario… y de relojes que nunca llegan a su hora.
+
+06  (27.5 s, hueco de 4.0 s)
+Quince premios. Un solo veredicto.
+
+07  (31.5 s, hueco de 5.5 s)
+Y hoy no decide ningún jurado. Decidís vosotros.
+
+08  (37.0 s, hueco de 5.0 s)
+Sacad el móvil, escanead el código y votad.
+
+09  (42.0 s, hueco de 7.3 s)
+Habrá risas, habrá nervios… y alguien que se lo tomará demasiado en serio.
+
+10  (49.3 s, hueco de 2.9 s)
+Señoras y señores…
+
+11  (52.2 s, hueco de 5.3 s)
+Bienvenidos a los Tarraco Awards.
+
+12  (57.5 s, hueco de 4.5 s)
+Que empiece la gala.
+
