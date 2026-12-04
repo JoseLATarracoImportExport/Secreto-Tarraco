@@ -211,7 +211,7 @@
   }
   if (canSpeak) { pickVoice(); speechSynthesis.onvoiceschanged = () => { pickVoice(); reportVoices(); }; }
   // Locutor profesional: audios mp3 subidos desde el admin. Se elige en el admin con el valor '@clips'; si falta alguno, habla la voz del navegador.
-  let audio = null, token = 0;
+  let audio = null, token = 0, lastPlay = null;
   const stopAll = () => {
     token++;
     if (audio) { const a = audio; audio = null; a.pause(); if (a.onended) a.onended(); }
@@ -222,8 +222,11 @@
       if (my !== token) return true;
       const a = new Audio('/api/voice/clip?t=' + encodeURIComponent(t));
       audio = a;
-      const ok = await new Promise((res) => { a.onended = () => res(true); a.onerror = () => res(false); a.play().catch(() => res(false)); });
-      if (!ok) return false;
+      // '' = sonó bien; si no, el motivo (NotAllowedError = el navegador bloquea el sonido hasta que hagas clic en la página)
+      const err = await new Promise((res) => { a.onended = () => res(''); a.onerror = () => res('error de audio ' + (a.error ? a.error.code : '?')); a.play().catch((e) => res((e && e.name) || 'bloqueado')); });
+      lastPlay = { text: t, ok: !err, err };
+      reportVoices();
+      if (err) return false;
     }
     return true;
   }
@@ -251,7 +254,7 @@
   // Informa al servidor de las voces de este navegador y de si ya está desbloqueado (para que el admin las vea, las elija y las pruebe)
   function reportVoices() {
     const voices = esVoices().map((v) => ({ name: v.name, lang: v.lang, neural: isNeural(v) }));
-    fetch('/api/screen/voice-info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voices, unlocked: unlocked && canSpeak }) }).catch(() => {});
+    fetch('/api/screen/voice-info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voices, unlocked, last: lastPlay }) }).catch(() => {});
   }
   const unlock = () => { if (!unlocked) { unlocked = true; reportVoices(); } };
   window.addEventListener('pointerdown', unlock, { capture: true });

@@ -184,6 +184,7 @@ route('POST', '/api/screen/voice-info', async (req, res) => {
   screenInfo.voices = (Array.isArray(b.voices) ? b.voices : []).slice(0, 40)
     .map((v) => ({ name: String(v.name || '').slice(0, 120), lang: String(v.lang || '').slice(0, 12), neural: !!v.neural })).filter((v) => v.name);
   screenInfo.unlocked = !!b.unlocked;
+  if (b.last && typeof b.last === 'object') screenInfo.last = { text: String(b.last.text || '').slice(0, 80), ok: !!b.last.ok, err: String(b.last.err || '').slice(0, 80) };
   screenInfo.at = Date.now();
   json(res, 200, { ok: true });
 });

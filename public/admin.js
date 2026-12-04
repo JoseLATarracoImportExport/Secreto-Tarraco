@@ -182,7 +182,8 @@
     <div class="card cadm"><h3>Voz de la pantalla grande</h3>
       <p class="muted">${!D.screen ? '⚠️ La pantalla grande no está conectada. Abre <b>/pantalla</b> en el PC del proyector (mejor con Microsoft Edge: trae voces naturales).'
         : D.screen.unlocked ? '✅ Pantalla conectada y lista para hablar.'
-        : '⚠️ Pantalla conectada, pero falta <b>un clic (o una tecla) sobre /pantalla</b>: el navegador no deja hablar sin él. Hazlo una vez antes de empezar.'}</p>
+        : '⚠️ Pantalla conectada, pero falta <b>un clic (o una tecla) sobre /pantalla</b>: el navegador no deja hablar sin él. Hazlo una vez antes de empezar.'}
+        ${D.screen && D.screen.last ? `<br>Último audio del locutor: ${D.screen.last.ok ? '✅ sonó' : '❌ falló'} · «${esc(D.screen.last.text)}»${D.screen.last.ok ? '' : ' · motivo: ' + esc(D.screen.last.err) + (/NotAllowed/.test(D.screen.last.err) ? ' (haz clic en /pantalla y vuelve a probar)' : '')}` : ''}</p>
       <label class="chk"><input type="checkbox" data-a="voiceon" ${D.voiceOn ? 'checked' : ''}> Activar la voz (dice el premio, cada nominado y el ganador)</label>
       <label class="fl" for="vname">Voz (las que tiene el navegador de la pantalla; ★ = natural, suena mejor)</label>
       <div class="url"><select id="vname" data-a="voicename"><option value="">Automática (la mejor disponible)</option><option value="@clips" ${D.voiceName === '@clips' ? 'selected' : ''}>🎙️ Locutor profesional (voz grabada, la más natural)</option>${((D.screen && D.screen.voices) || []).map((v) => `<option value="${esc(v.name)}" ${v.name === D.voiceName ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, ''))}${v.neural ? ' ★' : ''}</option>`).join('')}</select>
