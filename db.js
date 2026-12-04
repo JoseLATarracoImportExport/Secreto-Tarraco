@@ -563,15 +563,24 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       await q('UPDATE nominees SET bonus=$1 WHERE id=$2', [bonus, nomineeId]);
       bump();
     },
-    async forceWinner(nomineeId) { // deja a este nominado con un voto más que el mejor de los demás
+    async forceWinner(nomineeId) { // reparte los votos como si hubiera votado todo el que está conectado, con este nominado ganando con claridad
       const n = await nomOr404(nomineeId);
-      const rows = await q('SELECT n.id, n.bonus, (SELECT COUNT(*)::int FROM votes v WHERE v.nominee_id=n.id) AS real FROM nominees n WHERE n.category_id=$1', [n.category_id]);
-      const me = rows.find((r) => r.id === n.id);
-      const maxOther = Math.max(0, ...rows.filter((r) => r.id !== n.id).map((r) => Math.max(0, r.real + r.bonus)));
-      const bonus = maxOther + 1 - me.real;
-      await q('UPDATE nominees SET bonus=$1 WHERE id=$2', [bonus, n.id]);
+      const rows = await q('SELECT n.id, (SELECT COUNT(*)::int FROM votes v WHERE v.nominee_id=n.id) AS real FROM nominees n WHERE n.category_id=$1', [n.category_id]);
+      const real = rows.reduce((s, r) => s + r.real, 0);
+      const votes = new Map(rows.map((r) => [r.id, r.real]));
+      const others = rows.filter((r) => r.id !== n.id);
+      let missing = Math.max(getPresent(), real, 1) - real; // lo que falta para que "haya votado todo el mundo"
+      const w = others.length ? Math.ceil(missing * 0.6) : missing; // ~60 % de los que faltan, para el ganador; el resto al azar entre los demás
+      votes.set(n.id, votes.get(n.id) + w); missing -= w;
+      for (; missing > 0; missing--) { const o = others[Math.floor(Math.random() * others.length)]; votes.set(o.id, votes.get(o.id) + 1); }
+      while (others.length) { // el ganador queda por delante de todos: si no, el que va en cabeza le pasa votos (el total no cambia)
+        const top = others.reduce((x, y) => (votes.get(y.id) > votes.get(x.id) ? y : x));
+        if (votes.get(n.id) > votes.get(top.id)) break;
+        votes.set(top.id, votes.get(top.id) - 1); votes.set(n.id, votes.get(n.id) + 1);
+      }
+      await db.tx(async (t) => { for (const r of rows) await t.q('UPDATE nominees SET bonus=$1 WHERE id=$2', [votes.get(r.id) - r.real, r.id]); });
       bump();
-      return bonus;
+      return votes.get(n.id) - rows.find((r) => r.id === n.id).real;
     },
     async exportAll() {
       const o = await overview();

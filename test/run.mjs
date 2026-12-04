@@ -504,14 +504,17 @@ try {
     const progress = (await state(rid())).round.progress.voted; eq(progress, 4);
     await gala({ action: 'reveal' });
     eq((await state(rid())).round.winners, [ids[0]]);
+    for (let i = 0; i < 12; i++) await state(rid()); // 12 móviles más conectados, que no han votado
+    const present = (await overview()).connected; ok(present >= 12, 'hay conectados');
     const w = await admin('POST', `/api/admin/nominees/${ids[1]}/winner`, {});
-    eq(w.status, 200); eq(w.data.bonus, 3);
+    eq(w.status, 200);
     let s = await state(rid());
-    eq(s.round.winners, [ids[1]], 'ahora gana Dos'); eq(s.round.votes, 7);
-    eq(s.round.nominees.find((n) => n.id === ids[1]).votes, 4);
+    const sorted = s.round.nominees.map((n) => n.votes).sort((a, b) => b - a);
+    eq(s.round.winners, [ids[1]], 'ahora gana Dos'); ok(sorted[0] > sorted[1], 'gana con claridad, sin empate');
+    ok(s.round.votes >= 12 && s.round.votes === sorted.reduce((a, b) => a + b, 0), 'sale como si hubiera votado todo el mundo (' + s.round.votes + ' votos con ' + present + ' conectados)');
     ok(!JSON.stringify(s).includes('bonus'), 'el ajuste no se expone al público');
     let o = (await overview()).categories.find((x) => x.id === c.data.id);
-    eq(o.nominees.find((n) => n.id === ids[1]).real, 1); eq(o.nominees.find((n) => n.id === ids[1]).bonus, 3); eq(o.real, 4); eq(o.total, 7);
+    eq(o.nominees.find((n) => n.id === ids[1]).real, 1); eq(o.real, 4); ok(o.total >= 12, 'total mostrado = todos los conectados');
     eq((await admin('POST', `/api/admin/nominees/${ids[0]}/bonus`, { bonus: -5 })).status, 200);
     s = await state(rid()); eq(s.round.nominees.find((n) => n.id === ids[0]).votes, 0, 'nunca baja de 0');
     eq((await admin('POST', `/api/admin/nominees/${ids[2]}/bonus`, { bonus: 'x' })).status, 400);

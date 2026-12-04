@@ -282,7 +282,7 @@
     return `<div class="stats"><div class="stat"><b>${D.totalVotes}</b><span>Votos totales</span></div>
       <div class="stat"><b>${D.voters}</b><span>Participantes</span></div>
       <div class="stat"><b>${D.categories.length}</b><span>Categorías</span></div></div>
-      <details class="help"><summary>Ajustar el resultado</summary><p class="muted">Cada nominado tiene "Hacer ganador" y ajuste de votos (±1). Se nota al instante en la pantalla y en los móviles, también con el resultado ya revelado. "Reiniciar categoría" quita los ajustes.</p></details>
+      <details class="help"><summary>Ajustar el resultado</summary><p class="muted">"Hacer ganador" reparte los votos como si hubiera votado todo el mundo (tantos como móviles conectados), dejando a ese nominado claramente primero; cada vez que lo pulsas sale un reparto algo distinto. Además cada nominado tiene ajuste de votos (±1). Se nota al instante en la pantalla y en los móviles, también con el resultado ya revelado. "Reiniciar categoría" quita los ajustes.</p></details>
       ${D.categories.map((c) => `<div class="card cadm" data-cat="${c.id}"><div class="top" style="margin:0 0 6px"><h3 style="margin:0">${esc(c.name)} <span class="muted">· ${c.total} votos${c.total !== c.real ? ` (${c.real} reales)` : ''}${c.active ? '' : ' · oculta'}</span></h3>
           <button class="btn sm danger" data-a="resetcat">Reiniciar categoría</button></div>${nomRows(c)}</div>`).join('')}`;
   }
