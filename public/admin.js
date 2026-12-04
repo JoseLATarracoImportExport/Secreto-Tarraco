@@ -156,9 +156,13 @@
         : '⚠️ Pantalla conectada, pero falta <b>un clic (o una tecla) sobre /pantalla</b>: el navegador no deja hablar sin él. Hazlo una vez antes de empezar.'}</p>
       <label class="chk"><input type="checkbox" data-a="voiceon" ${D.voiceOn ? 'checked' : ''}> Activar la voz (dice el premio, cada nominado y el ganador)</label>
       <label class="fl" for="vname">Voz (las que tiene el navegador de la pantalla; ★ = natural, suena mejor)</label>
-      <div class="url"><select id="vname" data-a="voicename"><option value="">Automática (la mejor disponible)</option>${((D.screen && D.screen.voices) || []).map((v) => `<option value="${esc(v.name)}" ${v.name === D.voiceName ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, ''))}${v.neural ? ' ★' : ''}</option>`).join('')}</select>
+      <div class="url"><select id="vname" data-a="voicename"><option value="@clips" ${D.voiceName === '@clips' ? 'selected' : ''}>🎙️ Locutor profesional (voz grabada, la más natural)</option><option value="">Automática (la mejor disponible)</option>${((D.screen && D.screen.voices) || []).map((v) => `<option value="${esc(v.name)}" ${v.name === D.voiceName ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, ''))}${v.neural ? ' ★' : ''}</option>`).join('')}</select>
         <button class="btn sm go" data-a="voicetest" ${D.voiceOn && D.screen ? '' : 'disabled'}>Probar voz</button></div>
       <p class="muted">"Probar voz" la hace sonar en la pantalla grande, no en este navegador. Solo habla la pantalla grande; los móviles no.</p>
+      ${(() => { const c = D.voiceClips || { need: 0, ready: 0 };
+        return `<p class="muted"><b>Locutor profesional:</b> ${c.ready}/${c.need} locuciones listas${c.configured ? ` (voz ${esc(c.voice)})` : ' · ⚠️ falta configurar la clave de Azure Speech en el servidor (ver README)'}.
+          Pulsa generar tras cambiar premios o nombres; si falta alguna, la pantalla usa la voz del navegador.</p>
+        <button class="btn sm go" data-a="genclips" ${c.configured && c.ready < c.need ? '' : 'disabled'}>Generar locuciones</button>`; })()}
     </div>`;
   }
 
@@ -277,6 +281,13 @@
             await api(`/api/admin/nominees/${nomId}/winner`, 'POST', {});
           } else await api(`/api/admin/nominees/${nomId}/bonus`, 'POST', { bonus: a === 'adjclear' ? 0 : n.bonus + Number(el.dataset.d) });
           await reload();
+          break;
+        }
+        case 'genclips': {
+          toast('Generando locuciones… puede tardar un minuto', true);
+          const r = await api('/api/admin/voice/generate', 'POST', {});
+          await reload();
+          toast(r.failed ? `Hechas ${r.made}, fallaron ${r.failed}: ${r.error}` : `Listo: ${r.made} locuciones generadas`, !r.failed);
           break;
         }
         case 'voicetest': await api('/api/admin/gala', 'POST', { voiceTest: true }); toast('Sonando en la pantalla grande…', true); break;

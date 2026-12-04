@@ -187,6 +187,12 @@ route('POST', '/api/screen/voice-info', async (req, res) => {
   screenInfo.at = Date.now();
   json(res, 200, { ok: true });
 });
+// Locución ya generada para un texto (solo sirve las que existen; 404 → la pantalla usa la voz del navegador)
+route('GET', '/api/voice/clip', async (req, res) => {
+  const f = await store.getClip(new URL(req.url, 'http://x').searchParams.get('t') || '');
+  if (!f) return send(res, 404, 'No encontrado');
+  send(res, 200, f.data, { 'Content-Type': f.mime, 'Cache-Control': 'public, max-age=86400' });
+});
 route('GET', '/api/screen', async (req, res) =>
   json(res, 200, { ...(await store.publicState(null)), joinUrl: (await publicUrl()) + '/' }));
 route('GET', '/api/qr.svg', async (req, res) => {
@@ -253,6 +259,7 @@ route('POST', '/api/admin/gala', async (req, res) => {
   });
   json(res, 200, { ok: true });
 }, true);
+route('POST', '/api/admin/voice/generate', async (req, res) => json(res, 200, await store.generateClips()), true);
 route('POST', '/api/admin/settings', async (req, res) => {
   const b = await readJson(req);
   if (b.publicUrl !== undefined) await store.setPublicUrl(b.publicUrl);

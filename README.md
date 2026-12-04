@@ -53,7 +53,12 @@ Se maneja todo desde **`/admin` → Gala en directo**. Proyecta **`/pantalla`** 
 
 1. **Abrir sala de espera**: los móviles que escanean el QR ven "Estás dentro" y cuántos hay conectados. La cuenta es anónima (no se guardan nombres).
 2. **Lanzar ronda**: primero se **presenta el premio y luego cada nominado, uno a uno** (botón "Siguiente nominado"; la pantalla grande dice su nombre con voz grave). Tras el último, se abre la votación: todos votan a la vez, con cuenta atrás opcional (tiempo por ronda configurable; 0 = sin límite). Cada móvil cabe en una pantalla, sin scroll. La presentación se puede desactivar en "Opciones de ronda" o saltar con "Abrir votación ya".
-   - **Voz**: en `/pantalla` pulsa una vez "Activar voz" (esquina inferior derecha; el navegador exige un clic). Usa las voces del sistema (en Windows, "Microsoft Pablo" suena grave). Dice el premio, cada nominado, "Abierta la votación" y el ganador.
+   - **Voz** (solo se maneja desde el admin, tarjeta "Voz de la pantalla grande"): activarla, elegir voz y "Probar voz". En `/pantalla` basta un clic o una tecla una vez (el navegador lo exige). Dice el premio, cada nominado, "Abierta la votación" y el ganador.
+   - **Locutor profesional (recomendado)**: voz neuronal de Azure Speech, grave y natural, pregenerada en mp3 y guardada en la base de datos (suena igual en cualquier PC, sin depender del navegador). Configuración:
+     1. En Azure crea un recurso **Speech** y copia su clave y región (la clave nunca va en el repo ni en el chat).
+     2. En Render → Environment: `AZURE_SPEECH_KEY` y `AZURE_SPEECH_REGION` (p. ej. `westeurope`). Opcionales: `AZURE_VOICE` (por defecto `es-ES-AlvaroNeural`; otras: `es-ES-ArnauNeural`, `es-ES-EliasNeural`, `es-ES-TeoNeural`), `AZURE_PITCH` (`-10%`) y `AZURE_RATE` (`-5%`).
+     3. En el admin pulsa **Generar locuciones** y elige "🎙️ Locutor profesional" en la lista de voces. Vuelve a generar si cambias premios o nombres (solo crea las que faltan). Si falta alguna, la pantalla usa la voz del navegador.
+     Coste: el nivel gratuito (F0) da 0,5 M caracteres/mes, de sobra para una gala; revisa en Azure sus condiciones de uso comercial (S0 de pago cuesta céntimos).
 3. **Cerrar votación** (o se cierra sola al llegar a 0): nadie puede votar y el resultado sigue oculto.
 4. **Revelar resultado**: aparece el ganador en grande, con confeti. Un solo ganador por premio; si empatan, salen todos los empatados.
 5. **Siguiente ronda** y así hasta **la final**, que muestra la lista de ganadores. También puedes lanzar o repetir cualquier categoría desde la lista de rondas.

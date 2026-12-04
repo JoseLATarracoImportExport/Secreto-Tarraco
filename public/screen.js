@@ -131,7 +131,7 @@
         const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
         // locución de presentador: primero la frase, una pausa y después el nombre
         setTimeout(() => say(w.length > 1 ? '¡Empate!' : 'Y el ganador es…', { rate: 0.85 }), 700);
-        setTimeout(() => say(w.map((n) => spoken(n.name)).join(', y '), { rate: 0.8 }), 2900);
+        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', spoken(n.name)] : [spoken(n.name)])), { rate: 0.8 }), 2900);
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
         say(n ? spoken(n.name) : r.category.name, { rate: n ? 0.8 : 0.88 });
@@ -210,11 +210,35 @@
     voice = list.find((v) => v.name === vcfg().name) || list[0] || null;
   }
   if (canSpeak) { pickVoice(); speechSynthesis.onvoiceschanged = () => { pickVoice(); reportVoices(); }; }
-  function say(text, { rate = 0.92, pitch } = {}) {
-    if (!canSpeak || !vcfg().on || !text) return;
+  // Locutor profesional: audios mp3 generados en el servidor (Azure). Se elige en el admin con el valor '@clips'; si falta alguno, habla la voz del navegador.
+  let audio = null, token = 0;
+  const stopAll = () => {
+    token++;
+    if (audio) { const a = audio; audio = null; a.pause(); if (a.onended) a.onended(); }
+    if (canSpeak) try { speechSynthesis.cancel(); } catch {}
+  };
+  async function playClips(list, my) {
+    for (const t of list) {
+      if (my !== token) return true;
+      const a = new Audio('/api/voice/clip?t=' + encodeURIComponent(t));
+      audio = a;
+      const ok = await new Promise((res) => { a.onended = () => res(true); a.onerror = () => res(false); a.play().catch(() => res(false)); });
+      if (!ok) return false;
+    }
+    return true;
+  }
+  function say(text, opts = {}) {
+    const list = (Array.isArray(text) ? text : [text]).filter(Boolean);
+    if (!vcfg().on || !list.length) return;
+    stopAll();
+    if (vcfg().name !== '@clips') return speak(list.join(' '), opts);
+    const my = token;
+    playClips(list, my).then((ok) => { if (!ok && my === token) speak(list.join(' '), opts); });
+  }
+  function speak(text, { rate = 0.92, pitch } = {}) {
+    if (!canSpeak || !text) return;
     try {
       pickVoice();
-      speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'es-ES'; if (voice) u.voice = voice;
       // Voz neuronal: tono natural (se ignora el pitch). Voz básica del sistema: un poco más grave, sin pasarse (muy bajo suena a robot).
@@ -238,7 +262,7 @@
   function checkTest() {
     const t = vcfg().test;
     if (lastTest === null) { lastTest = t; return; }
-    if (t !== lastTest) { lastTest = t; say('Y el ganador es… Jonatan, el semidiós. Tarraco Awards.', { rate: 0.85 }); }
+    if (t !== lastTest) { lastTest = t; say('Y el ganador es… Tarraco Awards.', { rate: 0.85 }); }
   }
 
   const aur = document.querySelector('.aurora');
