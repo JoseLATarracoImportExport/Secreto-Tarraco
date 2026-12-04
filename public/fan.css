@@ -20,7 +20,7 @@ body.fan ::selection{background:var(--teal);color:#fff}
 @keyframes twinkle{0%,100%{opacity:0;transform:scale(.3)}50%{opacity:.95;transform:scale(1)}}
 
 /* ---------- Tipografía de gala ---------- */
-.metal{font-weight:300;line-height:1.02;color:#fff}
+.metal{font-weight:300;line-height:1.02;color:#fff;padding-bottom:.12em} /* el degradado solo pinta dentro de la caja: sin este margen se recortan las colas de g, p, q, y */
 @supports ((-webkit-background-clip:text) or (background-clip:text)){
   .metal{background:linear-gradient(105deg,#fff 0%,#e6f6f8 30%,var(--glow) 47%,#fff 62%,#e6f6f8 100%);background-size:240% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:shine 7s linear infinite}
 }
