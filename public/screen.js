@@ -210,7 +210,7 @@
     voice = list.find((v) => v.name === vcfg().name) || list[0] || null;
   }
   if (canSpeak) { pickVoice(); speechSynthesis.onvoiceschanged = () => { pickVoice(); reportVoices(); }; }
-  // Locutor profesional: audios mp3 generados en el servidor (Azure). Se elige en el admin con el valor '@clips'; si falta alguno, habla la voz del navegador.
+  // Locutor profesional: audios mp3 subidos desde el admin. Se elige en el admin con el valor '@clips'; si falta alguno, habla la voz del navegador.
   let audio = null, token = 0;
   const stopAll = () => {
     token++;

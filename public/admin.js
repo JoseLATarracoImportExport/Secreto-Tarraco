@@ -159,11 +159,15 @@
       <div class="url"><select id="vname" data-a="voicename"><option value="@clips" ${D.voiceName === '@clips' ? 'selected' : ''}>🎙️ Locutor profesional (voz grabada, la más natural)</option><option value="">Automática (la mejor disponible)</option>${((D.screen && D.screen.voices) || []).map((v) => `<option value="${esc(v.name)}" ${v.name === D.voiceName ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, ''))}${v.neural ? ' ★' : ''}</option>`).join('')}</select>
         <button class="btn sm go" data-a="voicetest" ${D.voiceOn && D.screen ? '' : 'disabled'}>Probar voz</button></div>
       <p class="muted">"Probar voz" la hace sonar en la pantalla grande, no en este navegador. Solo habla la pantalla grande; los móviles no.</p>
-      ${(() => { const c = D.voiceClips || { need: 0, ready: 0 };
-        return `<p class="muted"><b>Locutor profesional:</b> ${c.ready}/${c.need} locuciones listas${c.configured ? ` (voz ${esc(c.voice)})` : ' · ⚠️ falta configurar la clave de Azure Speech en el servidor (ver README)'}.
-          Pulsa generar tras cambiar premios o nombres; si falta alguna, la pantalla usa la voz del navegador.</p>
-        <button class="btn sm go" data-a="genclips" ${c.configured && c.ready < c.need ? '' : 'disabled'}>Generar locuciones</button>`; })()}
-    </div>`;
+    </div>
+    ${(() => { const c = D.voiceClips || { need: 0, ready: 0, lines: [] };
+      return `<div class="card cadm"><h3>Locutor profesional (mp3 propios)</h3>
+        <p class="muted"><b>${c.ready}/${c.need}</b> locuciones subidas. 1) Descarga la lista. 2) Crea cada frase en ElevenLabs y descarga el mp3. 3) Renombra cada archivo con su número (<b>01.mp3</b>, <b>02.mp3</b>…). 4) Súbelos todos juntos. Si falta alguna, la pantalla usa la voz del navegador. Si cambias premios o nombres, vuelve a descargar la lista y sube solo las nuevas.</p>
+        <div class="btns"><button class="btn sm" data-a="cliplist">Descargar lista de frases</button>
+          <label class="btn sm go" for="clipfiles">Subir mp3…</label><input type="file" id="clipfiles" accept="audio/mpeg,.mp3" multiple hidden></div>
+        <details><summary class="muted">Ver las ${c.need} frases</summary>
+          ${c.lines.map((l, i) => `<div class="rrow"><span>${String(i + 1).padStart(2, '0')} · ${esc(l.text)}</span><span>${l.ready ? `✅ <button class="btn sm" data-a="playclip" data-i="${i}">▶</button>` : '⬜'}</span></div>`).join('')}
+        </details></div>`; })()}`;
   }
 
   function catsView() {
@@ -283,13 +287,14 @@
           await reload();
           break;
         }
-        case 'genclips': {
-          toast('Generando locuciones… puede tardar un minuto', true);
-          const r = await api('/api/admin/voice/generate', 'POST', {});
-          await reload();
-          toast(r.failed ? `Hechas ${r.made}, fallaron ${r.failed}: ${r.error}` : `Listo: ${r.made} locuciones generadas`, !r.failed);
+        case 'cliplist': {
+          const txt = D.voiceClips.lines.map((l, i) => String(i + 1).padStart(2, '0') + ' | ' + l.text).join('\r\n');
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain;charset=utf-8' }));
+          a.download = 'frases-locutor.txt'; a.click();
           break;
         }
+        case 'playclip': new Audio('/api/voice/clip?t=' + encodeURIComponent(D.voiceClips.lines[Number(el.dataset.i)].text) + '&r=' + Date.now()).play().catch(() => toast('No se pudo reproducir')); break;
         case 'voicetest': await api('/api/admin/gala', 'POST', { voiceTest: true }); toast('Sonando en la pantalla grande…', true); break;
         case 'savesecs': {
           const n = Number($('#secs').value.trim());
@@ -402,6 +407,19 @@
       act(async () => { await api('/api/admin/gala', 'POST', { voiceOn: e.target.checked }); await reload(); });
     if (e.target.dataset.a === 'voicename')
       act(async () => { await api('/api/admin/gala', 'POST', { voiceName: e.target.value }); await reload(); toast('Voz guardada. Pulsa "Probar voz" para oírla en la pantalla', true); });
+    if (e.target.id === 'clipfiles') {
+      const files = [...e.target.files]; e.target.value = '';
+      act(async () => {
+        const lines = D.voiceClips.lines; let ok = 0; const bad = [];
+        for (const f of files) {
+          const l = lines[parseInt(f.name, 10) - 1]; // el número con el que empieza el nombre (01.mp3 → frase 1)
+          if (!l) { bad.push(f.name); continue; }
+          try { await api('/api/admin/voice/clip?t=' + encodeURIComponent(l.text), 'POST', undefined, f); ok++; } catch (err) { bad.push(f.name + ' (' + err.message + ')'); }
+        }
+        await reload();
+        toast(`${ok} locuciones subidas` + (bad.length ? `. Sin subir: ${bad.join(', ')}` : ''), !bad.length);
+      });
+    }
     if (e.target.dataset.a === 'presentmode')
       act(async () => { await api('/api/admin/gala', 'POST', { presentMode: e.target.checked }); await reload(); });
   });

@@ -67,20 +67,11 @@ ${TABLES.map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
 
 const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp3: 'audio/mpeg' };
 
-// ---------- Locutor profesional: audios generados con Azure Speech (voz neuronal) y guardados en la BD ----------
+// ---------- Locutor: locuciones mp3 (hechas en ElevenLabs y subidas desde el admin) guardadas en la BD ----------
 // "Tomás, por…" se lee solo "Tomás". Misma regla que public/screen.js (spoken).
 export const spoken = (name) => String(name).split(/[,(]/)[0].replace(/["“”]/g, '').trim() || String(name);
 const FIXED_LINES = ['Abierta la votación.', 'Y el ganador es…', '¡Empate!', 'y', 'Estos son los ganadores de los Tarraco Awards. Enhorabuena a todos.', 'Y el ganador es… Tarraco Awards.'];
-export const ttsCfg = () => ({
-  key: process.env.AZURE_SPEECH_KEY || '',
-  region: process.env.AZURE_SPEECH_REGION || 'westeurope',
-  voice: process.env.AZURE_VOICE || 'es-ES-AlvaroNeural', // voz masculina de España; otras: es-ES-ArnauNeural, es-ES-EliasNeural, es-ES-TeoNeural
-  pitch: process.env.AZURE_PITCH || '-10%', // más grave
-  rate: process.env.AZURE_RATE || '-5%', // algo más pausada, tono de presentador
-  endpoint: process.env.TTS_ENDPOINT || '', // solo para pruebas
-});
-const clipName = (text, c = ttsCfg()) => 'v-' + crypto.createHash('sha1').update([c.voice, c.pitch, c.rate, text].join('|')).digest('hex').slice(0, 24) + '.mp3';
-const xml = (s) => s.replace(/[<>&'"]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[ch]));
+const clipName = (text) => 'v-' + crypto.createHash('sha1').update(text).digest('hex').slice(0, 24) + '.mp3';
 // Frases que necesita la gala: premios, nombres de nominados y frases fijas
 const scriptOf = (cats, noms) => [...new Set([
   ...cats.filter((c) => c.active).map((c) => c.name),
@@ -143,42 +134,17 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
   }
 
   // ---------- Rondas y participantes ----------
-  // Cuántas locuciones de la gala ya están generadas (need = las que hacen falta) y si hay clave de Azure configurada
+  // Frases de la gala con su estado (ready = ya hay mp3 subido)
   async function clipStatus(script) {
-    const c = ttsCfg();
     const have = new Set((await q("SELECT name FROM files WHERE name LIKE 'v-%'")).map((r) => r.name));
-    return { need: script.length, ready: script.filter((t) => have.has(clipName(t, c))).length, configured: !!c.key, voice: c.voice };
+    const lines = script.map((text) => ({ text, ready: have.has(clipName(text)) }));
+    return { need: lines.length, ready: lines.filter((l) => l.ready).length, lines };
   }
-  async function generateClips() {
-    const c = ttsCfg();
-    if (!c.key && !c.endpoint) throw new HttpError(400, 'Falta la clave de Azure Speech (variable AZURE_SPEECH_KEY).');
-    const [cats, noms] = await Promise.all([q('SELECT id,name,active FROM categories'), q('SELECT category_id,name FROM nominees')]);
-    const have = new Set((await q("SELECT name FROM files WHERE name LIKE 'v-%'")).map((r) => r.name));
-    const todo = scriptOf(cats, noms).filter((t) => !have.has(clipName(t, c)));
-    const url = c.endpoint || `https://${c.region}.tts.speech.microsoft.com/cognitiveservices/v1`;
-    const out = { made: 0, failed: 0, total: todo.length, error: '' };
-    let i = 0;
-    const worker = async () => {
-      while (i < todo.length) {
-        const text = todo[i++];
-        try {
-          const ssml = `<speak version="1.0" xml:lang="es-ES" xmlns="http://www.w3.org/2001/10/synthesis"><voice name="${xml(c.voice)}"><prosody pitch="${xml(c.pitch)}" rate="${xml(c.rate)}">${xml(text)}</prosody></voice></speak>`;
-          const r = await fetch(url, {
-            method: 'POST', signal: AbortSignal.timeout(20000),
-            headers: { 'Ocp-Apim-Subscription-Key': c.key, 'Content-Type': 'application/ssml+xml', 'X-Microsoft-OutputFormat': 'audio-24khz-160kbitrate-mono-mp3', 'User-Agent': 'tarraco-awards' },
-            body: ssml,
-          });
-          if (!r.ok) throw new Error(`Azure respondió ${r.status}`);
-          const buf = Buffer.from(await r.arrayBuffer());
-          if (buf.length < 200) throw new Error('Audio vacío');
-          await q("INSERT INTO files(name,mime,data) VALUES($1,'audio/mpeg',$2) ON CONFLICT(name) DO UPDATE SET data=excluded.data", [clipName(text, c), buf]);
-          out.made++;
-        } catch (e) { out.failed++; out.error ||= e.message; }
-      }
-    };
-    await Promise.all([worker(), worker(), worker()]);
-    bump();
-    return out;
+  async function putClip(text, buf) {
+    const name = clipName(text);
+    await q("INSERT INTO files(name,mime,data) VALUES($1,'audio/mpeg',$2) ON CONFLICT(name) DO UPDATE SET data=excluded.data", [name, buf]);
+    const f = fileCache.get(name);
+    if (f) { fileBytes -= f.data.length; fileCache.delete(name); }
   }
   const playable = async (qq = q) =>
     qq(`SELECT c.id,c.name,c.description,c.played FROM categories c
@@ -383,8 +349,8 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     getSetting,
     ping: () => q('SELECT 1 AS ok'),
     getFile,
-    generateClips,
-    getClip: (text) => getFile(clipName(String(text).slice(0, 200))),
+    putClip,
+    getClip: (text) => getFile(clipName(String(text))),
     // Mando de la gala (estilo Kahoot): off -> lobby -> round -> locked -> reveal -> (next) ... -> final
     async control({ action, categoryId, seconds, roundSeconds, allowChange, presentMode, voiceOn, voiceName, voiceTest }) {
       if (voiceOn !== undefined) await setSetting('voice_on', voiceOn ? '1' : '0');

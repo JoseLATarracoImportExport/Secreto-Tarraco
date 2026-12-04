@@ -259,7 +259,16 @@ route('POST', '/api/admin/gala', async (req, res) => {
   });
   json(res, 200, { ok: true });
 }, true);
-route('POST', '/api/admin/voice/generate', async (req, res) => json(res, 200, await store.generateClips()), true);
+// Sube el mp3 de una frase (?t=texto exacto de la lista del admin)
+route('POST', '/api/admin/voice/clip', async (req, res) => {
+  const t = new URL(req.url, 'http://x').searchParams.get('t') || '';
+  if (!t || t.length > 200) throw new HttpError(400, 'Frase no válida.');
+  const buf = await readBody(req, 3 * 1024 * 1024);
+  const mp3 = buf.length > 500 && ((buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) || (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0));
+  if (!mp3) throw new HttpError(415, 'El archivo no es un mp3 válido.');
+  await store.putClip(t, buf);
+  json(res, 200, { ok: true });
+}, true);
 route('POST', '/api/admin/settings', async (req, res) => {
   const b = await readJson(req);
   if (b.publicUrl !== undefined) await store.setPublicUrl(b.publicUrl);

@@ -2,7 +2,6 @@
 // Uso: node test/run.mjs
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
@@ -13,19 +12,12 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const DATA = path.join(ROOT, 'temp_files_IA', 'test-' + crypto.randomBytes(3).toString('hex'));
 const PW = 'test-pass-123';
 let proc;
-// TTS simulado (sustituye a Azure): guarda el SSML recibido y devuelve un "mp3" falso
-const ttsHits = [];
-const ttsMock = http.createServer((req, res) => {
-  let b = ''; req.on('data', (d) => { b += d; });
-  req.on('end', () => { ttsHits.push(b); res.writeHead(200, { 'Content-Type': 'audio/mpeg' }); res.end(Buffer.alloc(400, 1)); });
-});
-await new Promise((r) => ttsMock.listen(0, '127.0.0.1', r));
 
 function startServer() {
   return new Promise((resolve, reject) => {
     proc = spawn(process.execPath, ['server.js'], {
       // DATABASE_URL se fija siempre (vacío = Postgres embebido PGlite) para no tocar jamás una base real por tenerla definida en el entorno
-      cwd: ROOT, env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, DATABASE_URL: process.env.TEST_DATABASE_URL || '', ADMIN_PASSWORD: PW, PUBLIC_URL: 'http://example.test', PRESENCE_GRACE_MS: '1000', TTS_ENDPOINT: `http://127.0.0.1:${ttsMock.address().port}/`, AZURE_SPEECH_KEY: '', AZURE_VOICE: '' },
+      cwd: ROOT, env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, DATABASE_URL: process.env.TEST_DATABASE_URL || '', ADMIN_PASSWORD: PW, PUBLIC_URL: 'http://example.test', PRESENCE_GRACE_MS: '1000' },
     });
     let out = '';
     proc.stdout.on('data', (d) => { out += d; if (out.includes('en marcha')) resolve(); });
@@ -425,27 +417,25 @@ try {
     eq((await call('GET', '/api/screen')).data.voice.on, false);
   });
 
-  console.log('\n— Locutor profesional (locuciones mp3 con TTS simulado)');
-  await t('genera las frases de la gala, las sirve y no repite lo ya hecho', async () => {
+  console.log('\n— Locutor profesional (mp3 subidos desde el admin)');
+  await t('lista de frases, subida de mp3, servido y validación', async () => {
     const vc = await admin('POST', '/api/admin/categories', { name: 'Voz' });
     for (const n of ['Uno, el primero', 'Dos']) await admin('POST', `/api/admin/categories/${vc.data.id}/nominees`, { name: n });
     let o = await overview();
-    ok(o.voiceClips.need > 10, 'frases necesarias');
+    const lines = o.voiceClips.lines.map((l) => l.text);
+    ok(lines.includes('Voz') && lines.includes('Uno') && lines.includes('Y el ganador es…'), 'premio, nombre recortado y frase fija');
     eq(o.voiceClips.ready, 0);
-    eq((await call('GET', '/api/voice/clip?t=' + encodeURIComponent('Uno'))).status, 404, 'aún no existe');
-    const g = await admin('POST', '/api/admin/voice/generate', {});
-    eq(g.status, 200); eq(g.data.failed, 0); eq(g.data.made, o.voiceClips.need);
-    ok(ttsHits.length === g.data.made, 'una llamada por frase');
-    ok(ttsHits.every((x) => x.includes('<prosody') && x.includes('es-ES-AlvaroNeural')), 'SSML con voz y tono');
-    ok(ttsHits.some((x) => x.includes('>Uno<')), 'incluye el nombre recortado de los nominados');
-    o = await overview(); eq(o.voiceClips.ready, o.voiceClips.need);
-    const c = await call('GET', '/api/voice/clip?t=' + encodeURIComponent('Uno'));
+    const mp3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(900, 1)]);
+    const up = (text, body, extra) => call('POST', '/api/admin/voice/clip?t=' + encodeURIComponent(text), { raw: body, cookie: adminCookie, ...extra });
+    eq((await call('GET', '/api/voice/clip?t=Uno')).status, 404, 'aún no existe');
+    eq((await up('Uno', mp3)).status, 200);
+    eq((await up('Uno', Buffer.from('no soy un mp3 '.repeat(100)))).status, 415, 'rechaza lo que no es mp3');
+    eq((await up('Uno', mp3, { cookie: '' })).status, 401, 'solo admin');
+    const c = await call('GET', '/api/voice/clip?t=Uno');
     eq(c.status, 200); eq(c.headers.get('content-type'), 'audio/mpeg');
-    const n = ttsHits.length;
-    eq((await admin('POST', '/api/admin/voice/generate', {})).data.made, 0);
-    eq(ttsHits.length, n, 'sin llamadas repetidas');
-    eq((await admin('POST', '/api/admin/voice/generate', {}, { cookie: '' })).status, 401, 'solo admin');
-    ok(o.storage.photos < o.voiceClips.need, 'las locuciones no cuentan como fotos');
+    o = await overview();
+    eq(o.voiceClips.ready, 1); eq(o.voiceClips.lines.find((l) => l.text === 'Uno').ready, true);
+    ok(o.storage.photos < o.voiceClips.need, 'los mp3 no cuentan como fotos');
     await admin('DELETE', `/api/admin/categories/${vc.data.id}`);
   });
 
