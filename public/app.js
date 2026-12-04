@@ -115,8 +115,27 @@
   </div></div>`;
 
   const timerHtml = (r) => (r.endsAt
-    ? `<div class="timer" data-end="${r.endsAt}" aria-hidden="true"><span class="tn">--</span><span class="tbar"><i></i></span></div>` : '');
+    ? `<div class="timer" data-end="${r.endsAt}" data-ms="${r.durationMs || 0}" aria-hidden="true"><span class="tn">--</span><span class="tbar"><i></i></span></div>` : '');
   const ctaLabel = (r, sel) => (!sel ? 'Elige a tu favorito' : sel.id === r.voted ? 'Mantener mi voto' : 'Confirmar voto por ' + sel.name);
+
+  // Presentación: primero el premio y luego cada nominado, uno a uno (lo dirige el admin). Aún no se puede votar.
+  function presentView() {
+    const r = S.round, cat = r.category, i = r.presIdx, n = r.nominees[i], tot = r.nominees.length;
+    if (i < 0 || !n) return `<div class="full pres intro"><div class="in">
+      <p class="kicker stag" ${st(0)}>Ronda ${r.index} de ${r.total}</p>
+      <div class="stag" ${st(1)}>${TROPHY}</div>
+      <h1 class="metal stag" ${st(2)}>${esc(cat.name)}</h1>
+      ${cat.description ? `<p class="pdesc stag" ${st(3)}>${esc(cat.description)}</p>` : ''}
+      <p class="wait stag" ${st(4)}>${tot} nominados · atentos a la pantalla ${DOTS}</p>
+    </div></div>`;
+    return `<div class="full pres"><div class="in">
+      <p class="kicker stag" ${st(0)}>${esc(cat.name)}</p>
+      <p class="pk stag" ${st(1)}>Nominado ${i + 1} de ${tot}</p>
+      <div class="pbig" aria-hidden="true"><span class="rays"></span><span class="pic">${avatar(n)}</span></div>
+      <h1 class="metal pname ${n.name.length > 26 ? 'long' : ''} stag" ${st(3)}>${esc(n.name)}</h1>
+      <div class="pdots" aria-hidden="true">${r.nominees.map((_, k) => `<i class="${k === i ? 'on' : k < i ? 'done' : ''}"></i>`).join('')}</div>
+    </div></div>`;
+  }
 
   // Todo cabe en una pantalla: cabecera + cuadrícula de nominados que se reparte el alto + botón.
   function roundView() {
@@ -219,7 +238,8 @@
     else if (S.phase === 'final') { html = finalView(); kind = 'final'; }
     else {
       const r = S.round, id = r.category.id;
-      if (S.phase === 'round') {
+      if (S.phase === 'present') { html = presentView(); kind = 'present' + id + ':' + r.presIdx; }
+      else if (S.phase === 'round') {
         const done = r.voted !== null && !editing[id];
         html = done ? votedView() : roundView(); kind = (done ? 'voted' : 'round') + id;
       } else if (S.phase === 'locked') { html = lockedView(); kind = 'locked' + id; }
@@ -261,7 +281,7 @@
     const el = app.querySelector('.timer[data-end]');
     if (!el || !S) return;
     const end = Number(el.dataset.end), left = Math.max(0, end - (Date.now() + offset));
-    const tot = (timerTotal[end] ||= Math.max(left, 1000));
+    const tot = Number(el.dataset.ms) || (timerTotal[end] ||= Math.max(left, 1000)); // duración real que manda el servidor
     el.querySelector('.tn').textContent = Math.ceil(left / 1000);
     el.querySelector('.tbar i').style.transform = `scaleX(${Math.min(1, left / tot)})`;
     el.classList.toggle('low', left <= 5000);
@@ -361,6 +381,12 @@
   setInterval(() => { if (!document.hidden) refresh(); }, 5000);
 
   const aur = document.querySelector('.aurora');
+  if (aur) for (let i = 0; i < 18; i++) { // confeti de fiesta que sube sin parar
+    const pt = document.createElement('i');
+    pt.className = 'pt';
+    pt.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;--w:' + (5 + Math.random() * 6).toFixed(0) + 'px;--d:' + (9 + Math.random() * 10).toFixed(1) + 's;--dl:' + (-Math.random() * 18).toFixed(1) + 's;--dx:' + (Math.random() * 90 - 45).toFixed(0) + 'px;--c:' + ['#7ed3dc', '#ffffff', '#f4c86e', '#e86aa6', '#008996'][i % 5];
+    aur.appendChild(pt);
+  }
   if (aur) for (let i = 0; i < 16; i++) {
     const sp = document.createElement('i');
     sp.className = 'sp';

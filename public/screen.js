@@ -42,8 +42,23 @@
       <div class="count stag" ${st(3)} data-v="${S.present}" role="status">${prevV.present ?? 0}</div>
       <p class="count-l stag" ${st(4)}>${plural(S.present, 'persona conectada', 'personas conectadas')}</p></div></div>`;
 
+  // Presentación de nominados, uno a uno: premio -> nominado 1 -> 2 -> ... -> se abre la votación
+  function presentView() {
+    const r = S.round, cat = r.category, i = r.presIdx, n = r.nominees[i], tot = r.nominees.length;
+    if (i < 0 || !n) return `<div class="sc pres intro"><p class="kicker stag" ${st(0)}>Ronda ${r.index} de ${r.total}</p>
+      <div class="stag" ${st(1)}>${TROPHY}</div>
+      <h1 class="metal stag" ${st(2)}>${esc(cat.name)}</h1>
+      ${cat.description ? `<p class="pdesc stag" ${st(3)}>${esc(cat.description)}</p>` : ''}
+      <p class="wait stag" ${st(4)}>${tot} nominados ${DOTS}</p></div>`;
+    return `<div class="sc pres nom1"><div class="pbig"><span class="rays" aria-hidden="true"></span><span class="pic">${avatar(n)}</span></div>
+      <div class="ptxt"><p class="kicker stag" ${st(0)}>${esc(cat.name)}</p>
+        <p class="pk stag" ${st(1)}>Nominado ${i + 1} de ${tot}</p>
+        <h1 class="metal pname ${n.name.length > 26 ? 'long' : ''} stag" ${st(2)}>${esc(n.name)}</h1>
+        <div class="pdots" aria-hidden="true">${r.nominees.map((_, k) => `<i class="${k === i ? 'on' : k < i ? 'done' : ''}"></i>`).join('')}</div></div></div>`;
+  }
+
   const timerHtml = (r) => (r.endsAt
-    ? `<div class="timer" data-end="${r.endsAt}"><span class="tn">--</span><span class="tbar"><i></i></span></div>` : '');
+    ? `<div class="timer" data-end="${r.endsAt}" data-ms="${r.durationMs || 0}"><span class="tn">--</span><span class="tbar"><i></i></span></div>` : '');
 
   function roundView() {
     const r = S.round, p = r.progress, pct = p.present ? Math.min(100, Math.round((p.voted / p.present) * 100)) : 0;
@@ -99,6 +114,7 @@
     else if (S.phase === 'off') { html = welcomeView(); kind = 'off'; }
     else if (S.phase === 'lobby') { html = lobbyView(); kind = 'lobby'; }
     else if (S.phase === 'final') { html = finalView(); kind = 'final'; }
+    else if (S.phase === 'present') { html = presentView(); kind = 'present' + S.round.category.id + ':' + S.round.presIdx; }
     else if (S.phase === 'round') { html = roundView(); kind = 'round' + S.round.category.id + ':' + S.round.endsAt; }
     else if (S.phase === 'locked') { html = lockedView(); kind = 'locked' + S.round.category.id; }
     else { html = revealView(); kind = 'reveal' + S.round.category.id; }
@@ -108,8 +124,15 @@
     if (kind !== lastKind) {
       lastKind = kind;
       app.firstElementChild.classList.add('enter');
-      if (kind === 'final') { fired.add(kind); confetti(220); }
-      else if (kind.startsWith('reveal') && S.round.winners.length && !fired.has(kind)) { fired.add(kind); celebrate(); }
+      if (kind === 'final') { fired.add(kind); confetti(220); say('Estos son los ganadores de los Tarraco Awards. Enhorabuena a todos.'); }
+      else if (kind.startsWith('reveal') && S.round.winners.length && !fired.has(kind)) {
+        fired.add(kind); celebrate();
+        const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
+        setTimeout(() => say((w.length > 1 ? 'Empate. ' : 'El ganador es. ') + w.map((n) => spoken(n.name)).join(', y '), { rate: 0.78 }), 1100);
+      } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
+        const r = S.round, n = r.nominees[r.presIdx];
+        say(n ? spoken(n.name) : r.category.name, { rate: n ? 0.8 : 0.88 });
+      } else if (kind.startsWith('round') && !fired.has(kind)) { fired.add(kind); say('Abierta la votación.', { rate: 0.9 }); }
     }
     const bars = app.querySelectorAll('.bar i[data-w]');
     if (bars.length) requestAnimationFrame(() => requestAnimationFrame(() => bars.forEach((b) => {
@@ -135,7 +158,7 @@
     const el = app.querySelector('.timer[data-end]');
     if (!el) return;
     const end = Number(el.dataset.end), left = Math.max(0, end - (Date.now() + offset));
-    const tot = (timerTotal[end] ||= Math.max(left, 1000));
+    const tot = Number(el.dataset.ms) || (timerTotal[end] ||= Math.max(left, 1000)); // duración real que manda el servidor
     el.querySelector('.tn').textContent = Math.ceil(left / 1000);
     el.querySelector('.tbar i').style.transform = `scaleX(${Math.min(1, left / tot)})`;
     el.classList.toggle('low', left <= 5000);
@@ -164,7 +187,52 @@
     setTimeout(() => confetti(100), 3000);
   }
 
+  // ---------- Voz grave (Web Speech del navegador; hay que activarla una vez con un clic) ----------
+  const LS = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  };
+  const spoken = (name) => String(name).split(/[,(]/)[0].replace(/["“”]/g, '').trim() || name; // "Tomás, por…" se lee solo "Tomás"
+  let soundOn = LS.get('scr_sound') === '1', unlocked = false, voice = null;
+  const canSpeak = 'speechSynthesis' in window;
+  function pickVoice() {
+    if (!canSpeak) return;
+    const es = speechSynthesis.getVoices().filter((v) => /^es/i.test(v.lang));
+    voice = es.find((v) => /pablo|jorge|diego|enrique|raul|raúl|alvaro|álvaro|carlos|miguel|male|google espa/i.test(v.name)) || es[0] || null;
+  }
+  if (canSpeak) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  function say(text, { rate = 0.85, pitch = 0.1 } = {}) {
+    if (!canSpeak || !soundOn || !text) return;
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'es-ES'; if (voice) u.voice = voice;
+      u.pitch = pitch; u.rate = rate; u.volume = 1; // pitch bajo = voz grave (depende de la voz instalada)
+      speechSynthesis.speak(u);
+    } catch {}
+  }
+  const snd = document.getElementById('snd');
+  function paintSnd() {
+    if (!snd) return;
+    snd.textContent = !canSpeak ? 'Sin voz en este navegador' : soundOn ? (unlocked ? '🔊 Voz activada' : '🔊 Haz clic para activar la voz') : '🔇 Activar voz';
+    snd.classList.toggle('on', soundOn && unlocked);
+  }
+  window.addEventListener('pointerdown', () => { if (!unlocked) { unlocked = true; paintSnd(); } }, { capture: true });
+  window.addEventListener('keydown', () => { unlocked = true; paintSnd(); }, { capture: true });
+  if (snd) snd.addEventListener('click', () => {
+    soundOn = !soundOn; LS.set('scr_sound', soundOn ? '1' : '0'); unlocked = true; paintSnd();
+    if (soundOn) say('Sonido activado. Tarraco Awards.');
+    else if (canSpeak) speechSynthesis.cancel();
+  });
+  paintSnd();
+
   const aur = document.querySelector('.aurora');
+  if (aur) for (let i = 0; i < 34; i++) { // confeti de fiesta que sube sin parar
+    const pt = document.createElement('i');
+    pt.className = 'pt';
+    pt.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;--w:' + (6 + Math.random() * 8).toFixed(0) + 'px;--d:' + (9 + Math.random() * 10).toFixed(1) + 's;--dl:' + (-Math.random() * 18).toFixed(1) + 's;--dx:' + (Math.random() * 120 - 60).toFixed(0) + 'px;--c:' + ['#7ed3dc', '#ffffff', '#f4c86e', '#e86aa6', '#008996'][i % 5];
+    aur.appendChild(pt);
+  }
   if (aur) for (let i = 0; i < 24; i++) {
     const sp = document.createElement('i');
     sp.className = 'sp';

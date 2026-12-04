@@ -235,6 +235,7 @@ route('POST', '/api/admin/gala', async (req, res) => {
     categoryId: b.categoryId === undefined ? undefined : int(b.categoryId, 'Categoría'),
     seconds: b.seconds, roundSeconds: b.roundSeconds,
     allowChange: b.allowChange === undefined ? undefined : !!b.allowChange,
+    presentMode: b.presentMode === undefined ? undefined : !!b.presentMode,
   });
   json(res, 200, { ok: true });
 }, true);
@@ -310,6 +311,12 @@ route('POST', '/api/admin/people/:id/photo', async (req, res, p) => {
   const { buf, ext } = await readImage(req);
   json(res, 200, { photo: await store.setPersonPhoto(p.id, buf, ext) });
 }, true);
+route('POST', '/api/admin/nominees/:id/bonus', async (req, res, p) => {
+  await store.setBonus(p.id, (await readJson(req)).bonus);
+  json(res, 200, { ok: true });
+}, true);
+route('POST', '/api/admin/nominees/:id/winner', async (req, res, p) =>
+  json(res, 200, { bonus: await store.forceWinner(p.id) }), true);
 route('POST', '/api/admin/nominees/:id/save-person', async (req, res, p) =>
   json(res, 200, { id: await store.personFromNominee(p.id) }), true);
 route('POST', '/api/admin/reset', async (req, res) => {

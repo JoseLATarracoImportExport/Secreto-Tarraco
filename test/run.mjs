@@ -102,6 +102,7 @@ try {
     eq((await call('POST', '/api/admin/login', { body: { password: PW } })).status, 429);
   });
 
+  await gala({ presentMode: false }); // las pruebas de rondas lanzan la votación directamente; la presentación se prueba aparte
   console.log('\n— Admin: categorías y nominados');
   await t('crear 4 categorías (3, 4, 2 y 1 nominados)', async () => {
     const data = [['Más puntual', ['Ana', 'Beto', 'Carla']], ['Rey del café', ['Dani', 'Eva', 'Fran', 'Gus']], ['Mejor sonrisa', ['Hugo', 'Iris']], ['Solitaria', ['Solo']]];
@@ -371,6 +372,63 @@ try {
     eq(s.phase, 'final'); eq(s.winners.length, 3);
     ok(s.winners.every((w) => w.category.name && Array.isArray(w.winners)));
     eq((await vote(v1, cats[0].id, cats[0].noms[0])).status, 403);
+  });
+
+  console.log('\n— Presentación de nominados uno a uno');
+  await t('premio → nominados uno a uno (sin votar) → se abre la votación con su duración', async () => {
+    await gala({ presentMode: true, roundSeconds: 30 });
+    eq((await gala({ action: 'start', categoryId: cats[1].id })).status, 200);
+    let s = await state(v1);
+    eq(s.phase, 'present'); eq(s.round.presIdx, -1); eq(s.round.endsAt, 0);
+    eq((await vote(rid(), cats[1].id, cats[1].noms[0])).status, 403, 'no se vota mientras se presenta');
+    for (let i = 0; i < 4; i++) { eq((await gala({ action: 'step' })).status, 200); s = await state(v1); eq(s.phase, 'present'); eq(s.round.presIdx, i); }
+    ok(!JSON.stringify(s.round).includes('"votes"') && !JSON.stringify(s.round).includes('bonus'), 'sin conteos');
+    eq((await gala({ action: 'prev' })).status, 200); eq((await state(v1)).round.presIdx, 2);
+    eq((await gala({ action: 'step' })).status, 200); // otra vez el último
+    eq((await gala({ action: 'step' })).status, 200); // tras el último nominado se abre la votación
+    s = await state(v1);
+    eq(s.phase, 'round'); eq(s.round.durationMs, 30000); ok(s.round.endsAt > s.now && s.round.endsAt - s.now <= 30000);
+    eq((await vote(v1, cats[1].id, cats[1].noms[0])).status, 200);
+    eq((await gala({ action: 'step' })).status, 409, 'step fuera de la presentación');
+  });
+  await t('"abrir votación" salta la presentación; en la presentación la categoría cuenta como en curso', async () => {
+    eq((await gala({ action: 'start', categoryId: cats[2].id, seconds: 0 })).status, 200);
+    let o = await overview(); eq(o.phase, 'present'); eq(o.presIdx, -1); ok(o.nextCategoryId !== cats[2].id);
+    eq((await gala({ action: 'open' })).status, 200);
+    const s = await state(v1); eq(s.phase, 'round'); eq(s.round.endsAt, 0, 'sin límite (seconds 0)');
+    await gala({ presentMode: false });
+    eq((await overview()).presentMode, false);
+  });
+
+  console.log('\n— Trucar el resultado (ajuste de votos)');
+  await t('"hacer ganador" y ajustes ±: cambian el resultado en vivo, también ya revelado', async () => {
+    const c = await admin('POST', '/api/admin/categories', { name: 'Truco' });
+    const ids = [];
+    for (const n of ['Uno', 'Dos', 'Tres']) ids.push((await admin('POST', `/api/admin/categories/${c.data.id}/nominees`, { name: n })).data.id);
+    eq((await gala({ action: 'start', categoryId: c.data.id, seconds: 0 })).status, 200);
+    for (let i = 0; i < 3; i++) await vote(rid(), c.data.id, ids[0]);
+    await vote(rid(), c.data.id, ids[1]);
+    const progress = (await state(rid())).round.progress.voted; eq(progress, 4);
+    await gala({ action: 'reveal' });
+    eq((await state(rid())).round.winners, [ids[0]]);
+    const w = await admin('POST', `/api/admin/nominees/${ids[1]}/winner`, {});
+    eq(w.status, 200); eq(w.data.bonus, 3);
+    let s = await state(rid());
+    eq(s.round.winners, [ids[1]], 'ahora gana Dos'); eq(s.round.votes, 7);
+    eq(s.round.nominees.find((n) => n.id === ids[1]).votes, 4);
+    ok(!JSON.stringify(s).includes('bonus'), 'el ajuste no se expone al público');
+    let o = (await overview()).categories.find((x) => x.id === c.data.id);
+    eq(o.nominees.find((n) => n.id === ids[1]).real, 1); eq(o.nominees.find((n) => n.id === ids[1]).bonus, 3); eq(o.real, 4); eq(o.total, 7);
+    eq((await admin('POST', `/api/admin/nominees/${ids[0]}/bonus`, { bonus: -5 })).status, 200);
+    s = await state(rid()); eq(s.round.nominees.find((n) => n.id === ids[0]).votes, 0, 'nunca baja de 0');
+    eq((await admin('POST', `/api/admin/nominees/${ids[2]}/bonus`, { bonus: 'x' })).status, 400);
+    eq((await admin('POST', '/api/admin/nominees/99999/winner', {})).status, 404);
+    eq((await admin('POST', `/api/admin/nominees/${ids[2]}/winner`, {})).status, 200);
+    eq((await state(rid())).round.winners, [ids[2]]);
+    eq((await admin('POST', '/api/admin/reset', { confirm: 'REINICIAR', categoryId: c.data.id })).status, 200);
+    o = (await overview()).categories.find((x) => x.id === c.data.id);
+    ok(o.nominees.every((n) => n.bonus === 0 && n.votes === 0), 'reiniciar quita los ajustes');
+    eq((await admin('DELETE', `/api/admin/categories/${c.data.id}`)).status, 200);
   });
 
   console.log('\n— Un solo ganador por premio (varios solo si empatan)');

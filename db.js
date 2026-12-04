@@ -14,8 +14,9 @@ export class HttpError extends Error {
 
 export const MAX_NOMINEES = 4;
 // Fases: off = bienvenida, lobby = sala de espera, round = votando, locked = votación cerrada sin revelar, reveal = resultado de la ronda, final = resumen
-export const PHASES = ['off', 'lobby', 'round', 'locked', 'reveal', 'final'];
-export const ACTIONS = ['off', 'lobby', 'start', 'next', 'lock', 'reveal', 'final'];
+// present = presentación de los nominados uno a uno (antes de abrir la votación)
+export const PHASES = ['off', 'lobby', 'present', 'round', 'locked', 'reveal', 'final'];
+export const ACTIONS = ['off', 'lobby', 'start', 'next', 'step', 'prev', 'open', 'lock', 'reveal', 'final'];
 
 const TABLES = ['settings', 'categories', 'people', 'nominees', 'votes', 'sessions', 'files', 'backups'];
 const SCHEMA = `
@@ -56,6 +57,8 @@ BEGIN
   IF (SELECT COUNT(*) FROM nominees WHERE category_id = NEW.category_id) >= ${MAX_NOMINEES} THEN RAISE EXCEPTION 'MAX_NOMINEES'; END IF;
   RETURN NEW;
 END $f$ LANGUAGE plpgsql;
+-- Ajuste manual de votos por nominado (puede ser negativo): el resultado muestra votos reales + ajuste
+ALTER TABLE nominees ADD COLUMN IF NOT EXISTS bonus INTEGER NOT NULL DEFAULT 0;
 DROP TRIGGER IF EXISTS nominees_max ON nominees;
 CREATE TRIGGER nominees_max BEFORE INSERT ON nominees FOR EACH ROW EXECUTE FUNCTION nominees_max_chk();
 -- En Supabase las tablas de "public" se exponen por su API REST: con RLS activado y sin políticas, nadie salvo nuestra conexión directa puede leerlas.
@@ -80,7 +83,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     qq('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value', [k, String(v)]);
   const num = (S, k) => Number(S[k]) || 0;
 
-  for (const [k, v] of [['secret', crypto.randomBytes(32).toString('hex')], ['phase', 'off'], ['allow_change', '1'], ['round_seconds', '30']])
+  for (const [k, v] of [['secret', crypto.randomBytes(32).toString('hex')], ['phase', 'off'], ['allow_change', '1'], ['round_seconds', '30'], ['present_mode', '1'], ['pres_idx', '-1'], ['round_ms', '0']])
     await q('INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING', [k, v]);
   const secret = await getSetting('secret');
 
@@ -124,22 +127,24 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
         WHERE c.active=1 AND (SELECT COUNT(*) FROM nominees n WHERE n.category_id=c.id) >= 2
         ORDER BY c.position,c.id`);
   const nextUnplayed = async (S, qq = q) => {
-    const live = ['round', 'locked'].includes(S.phase) ? num(S, 'round_cat') : 0;
+    const live = ['present', 'round', 'locked'].includes(S.phase) ? num(S, 'round_cat') : 0;
     return (await playable(qq)).find((c) => !c.played && c.id !== live)?.id ?? null;
   };
   async function resultOf(catId) {
     const [cs, list] = await Promise.all([
       q('SELECT nominee_id AS n, COUNT(*)::int AS c FROM votes WHERE category_id=$1 GROUP BY nominee_id', [catId]),
-      q('SELECT id,name,photo FROM nominees WHERE category_id=$1 ORDER BY position,id', [catId]),
+      q('SELECT id,name,photo,bonus FROM nominees WHERE category_id=$1 ORDER BY position,id', [catId]),
     ]);
     const counts = new Map(cs.map((r) => [r.n, r.c]));
-    const total = list.reduce((s, n) => s + (counts.get(n.id) || 0), 0);
+    const real = list.reduce((s, n) => s + (counts.get(n.id) || 0), 0);
+    const eff = (n) => Math.max(0, (counts.get(n.id) || 0) + n.bonus); // votos reales + ajuste manual del admin
+    const total = list.reduce((s, n) => s + eff(n), 0);
     const nominees = list.map((n) => {
-      const votes = counts.get(n.id) || 0;
-      return { ...n, votes, pct: total ? Math.round((votes / total) * 1000) / 10 : 0 };
+      const votes = eff(n);
+      return { id: n.id, name: n.name, photo: n.photo, votes, pct: total ? Math.round((votes / total) * 1000) / 10 : 0 };
     });
     const max = Math.max(0, ...nominees.map((n) => n.votes));
-    return { total, nominees, winners: max ? nominees.filter((n) => n.votes === max).map((n) => n.id) : [] };
+    return { total, real, nominees, winners: max ? nominees.filter((n) => n.votes === max).map((n) => n.id) : [] };
   }
 
   // Parte común del estado (igual para todos los móviles): se calcula UNA vez por versión, aunque lleguen 50 peticiones a la vez.
@@ -179,8 +184,9 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     const round = {
       category: { id: cat.id, name: cat.name, description: cat.description },
       index: list.findIndex((c) => c.id === cid) + 1, total: list.length,
-      endsAt: num(S, 'round_ends'), voted: null,
-      progress: { voted: r.total, present: Math.max(present, r.total) },
+      endsAt: num(S, 'round_ends'), durationMs: num(S, 'round_ms'), voted: null,
+      presIdx: phase === 'present' ? num(S, 'pres_idx') : -1,
+      progress: { voted: r.real, present: Math.max(present, r.real) },
       nominees: r.nominees.map((n) => (reveal ? n : { id: n.id, name: n.name, photo: n.photo })),
     };
     if (reveal) { round.votes = r.total; round.winners = r.winners; }
@@ -235,15 +241,19 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       settingsOf(),
       q('SELECT nominee_id AS n, COUNT(*)::int AS c FROM votes GROUP BY nominee_id'),
       q('SELECT id,name,description,position,active,played FROM categories ORDER BY position,id'),
-      q('SELECT id,category_id,name,photo,position FROM nominees ORDER BY position,id'),
+      q('SELECT id,category_id,name,photo,position,bonus FROM nominees ORDER BY position,id'),
       q('SELECT id,name,photo FROM people ORDER BY lower(name),id'),
       q('SELECT COUNT(*)::int AS c, COUNT(DISTINCT voter)::int AS v FROM votes'),
       q('SELECT (SELECT COUNT(*) FROM files)::int AS photos, (SELECT COUNT(*) FROM backups)::int AS backups'),
     ]);
     const counts = new Map(cs.map((r) => [r.n, r.c]));
     const categories = cats.map((c) => {
-      const nominees = noms.filter((n) => n.category_id === c.id).map((n) => ({ ...n, votes: counts.get(n.id) || 0 }));
-      return { ...c, active: !!c.active, played: !!c.played, nominees, total: nominees.reduce((s, n) => s + n.votes, 0) };
+      // votes = lo que se muestra (reales + ajuste); real = votos de verdad; bonus = ajuste del admin
+      const nominees = noms.filter((n) => n.category_id === c.id).map((n) => {
+        const real = counts.get(n.id) || 0;
+        return { ...n, real, votes: Math.max(0, real + n.bonus) };
+      });
+      return { ...c, active: !!c.active, played: !!c.played, nominees, total: nominees.reduce((s, n) => s + n.votes, 0), real: nominees.reduce((s, n) => s + n.real, 0) };
     });
     return {
       now: Date.now(),
@@ -251,6 +261,8 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       roundCat: num(S, 'round_cat'),
       roundEnds: num(S, 'round_ends'),
       roundSeconds: Number(S.round_seconds ?? 30),
+      presentMode: S.present_mode !== '0',
+      presIdx: num(S, 'pres_idx'),
       nextCategoryId: await nextUnplayed(S),
       people,
       allowChange: S.allow_change === '1',
@@ -310,8 +322,9 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     ping: () => q('SELECT 1 AS ok'),
     getFile,
     // Mando de la gala (estilo Kahoot): off -> lobby -> round -> locked -> reveal -> (next) ... -> final
-    async control({ action, categoryId, seconds, roundSeconds, allowChange }) {
+    async control({ action, categoryId, seconds, roundSeconds, allowChange, presentMode }) {
       if (allowChange !== undefined) await setSetting('allow_change', allowChange ? '1' : '0');
+      if (presentMode !== undefined) await setSetting('present_mode', presentMode ? '1' : '0');
       if (roundSeconds !== undefined) {
         const s = Number(roundSeconds);
         if (!validSeconds(s)) throw new HttpError(400, 'El tiempo debe ser 0 (sin límite) o entre 5 y 600 segundos.');
@@ -323,29 +336,55 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
         await db.tx(async (t) => {
           await t.q("SELECT 1 FROM settings WHERE key='phase' FOR UPDATE"); // espera a los votos en curso y bloquea otros cambios de fase
           const S = await settingsOf(t.q);
+          const set = (k, v) => setSetting(k, v, t.q);
+          const secsOf = (v) => {
+            const s = v === undefined || v === '' || v === null ? Number(S.round_seconds ?? 30) : Number(v);
+            if (!validSeconds(s)) throw new HttpError(400, 'Tiempo no válido.');
+            return s;
+          };
+          // Abre la votación con su cuenta atrás (la duración se guarda para que la barra de tiempo sea exacta en cualquier móvil)
+          const openVoting = async (s) => {
+            await set('round_ends', s ? Date.now() + s * 1000 : 0);
+            await set('round_ms', s * 1000);
+            await set('pres_idx', -1);
+            await set('phase', 'round');
+          };
           const launch = async (id) => {
             const cat = id == null ? null : (await playable(t.q)).find((c) => c.id === id);
             if (!cat) throw new HttpError(409, id == null ? 'No quedan categorías por votar.' : 'La categoría necesita estar activa y tener al menos 2 nominados.');
-            const s = seconds === undefined ? Number(S.round_seconds ?? 30) : Number(seconds);
-            if (!validSeconds(s)) throw new HttpError(400, 'Tiempo no válido.');
-            await setSetting('round_cat', cat.id, t.q);
-            await setSetting('round_ends', s ? Date.now() + s * 1000 : 0, t.q);
-            await setSetting('phase', 'round', t.q);
+            const s = secsOf(seconds);
+            await set('round_cat', cat.id);
+            if (S.present_mode === '0') return openVoting(s);
+            await set('pend_secs', s); // la votación se abrirá al terminar la presentación de los nominados
+            await set('round_ends', 0); await set('round_ms', 0); await set('pres_idx', -1);
+            await set('phase', 'present');
           };
+          const needPresent = () => { if (S.phase !== 'present') throw new HttpError(409, 'No hay ninguna presentación en curso.'); };
           if (action === 'off' || action === 'lobby') {
-            await setSetting('round_cat', 0, t.q); await setSetting('round_ends', 0, t.q); await setSetting('phase', action, t.q);
-          } else if (action === 'final') await setSetting('phase', 'final', t.q);
+            await set('round_cat', 0); await set('round_ends', 0); await set('pres_idx', -1); await set('phase', action);
+          } else if (action === 'final') await set('phase', 'final');
           else if (action === 'start') await launch(categoryId === undefined ? await nextUnplayed(S, t.q) : categoryId);
           else if (action === 'next') {
             const id = await nextUnplayed(S, t.q);
-            if (id === null) await setSetting('phase', 'final', t.q); else await launch(id);
+            if (id === null) await set('phase', 'final'); else await launch(id);
+          } else if (action === 'step') { // siguiente nominado; tras el último se abre la votación
+            needPresent();
+            const n = (await t.q('SELECT COUNT(*)::int AS n FROM nominees WHERE category_id=$1', [num(S, 'round_cat')]))[0].n;
+            const idx = num(S, 'pres_idx');
+            if (idx + 1 >= n) await openVoting(secsOf(S.pend_secs)); else await set('pres_idx', idx + 1);
+          } else if (action === 'prev') {
+            needPresent();
+            await set('pres_idx', Math.max(-1, num(S, 'pres_idx') - 1));
+          } else if (action === 'open') {
+            needPresent();
+            await openVoting(secsOf(S.pend_secs));
           } else if (action === 'lock') {
             if (S.phase !== 'round') throw new HttpError(409, 'No hay ninguna votación abierta.');
-            await setSetting('phase', 'locked', t.q);
+            await set('phase', 'locked');
           } else if (action === 'reveal') {
             if (S.phase !== 'round' && S.phase !== 'locked') throw new HttpError(409, 'No hay ninguna votación que revelar.');
             await t.q('UPDATE categories SET played=1 WHERE id=$1', [num(S, 'round_cat')]);
-            await setSetting('phase', 'reveal', t.q);
+            await set('phase', 'reveal');
           }
         });
       }
@@ -464,14 +503,34 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       let r;
       if (categoryId == null) {
         await q('UPDATE categories SET played=0');
+        await q('UPDATE nominees SET bonus=0');
         r = await q('DELETE FROM votes');
       } else {
         await catOr404(categoryId);
         await q('UPDATE categories SET played=0 WHERE id=$1', [categoryId]);
+        await q('UPDATE nominees SET bonus=0 WHERE category_id=$1', [categoryId]);
         r = await q('DELETE FROM votes WHERE category_id=$1', [categoryId]);
       }
       bump();
       return r.count;
+    },
+    // Ajuste manual de votos (para cambiar el resultado desde el panel). El ajuste se suma a los votos reales y se ve en vivo, también ya revelado.
+    async setBonus(nomineeId, bonus) {
+      await nomOr404(nomineeId);
+      bonus = Number(bonus);
+      if (!Number.isInteger(bonus) || Math.abs(bonus) > 100000) throw new HttpError(400, 'Ajuste no válido.');
+      await q('UPDATE nominees SET bonus=$1 WHERE id=$2', [bonus, nomineeId]);
+      bump();
+    },
+    async forceWinner(nomineeId) { // deja a este nominado con un voto más que el mejor de los demás
+      const n = await nomOr404(nomineeId);
+      const rows = await q('SELECT n.id, n.bonus, (SELECT COUNT(*)::int FROM votes v WHERE v.nominee_id=n.id) AS real FROM nominees n WHERE n.category_id=$1', [n.category_id]);
+      const me = rows.find((r) => r.id === n.id);
+      const maxOther = Math.max(0, ...rows.filter((r) => r.id !== n.id).map((r) => Math.max(0, r.real + r.bonus)));
+      const bonus = maxOther + 1 - me.real;
+      await q('UPDATE nominees SET bonus=$1 WHERE id=$2', [bonus, n.id]);
+      bump();
+      return bonus;
     },
     async exportAll() {
       const o = await overview();

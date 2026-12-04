@@ -87,3 +87,23 @@ body.scr{font-size:1rem}
 .scr .wins .ini{font-size:3rem}
 
 @media (prefers-reduced-motion:reduce){.scr .enter .card2{animation:none}}
+
+/* Presentación de nominados (una persona cada vez) */
+.scr .pres.intro h1.metal{font-size:clamp(3.4rem,12vmin,11rem);max-width:90vw}
+.scr .pres .pdesc{font-size:2.1rem;max-width:30ch;max-height:none;line-height:1.3}
+.scr .pres.nom1{flex-direction:row;gap:8vw;justify-content:center;align-items:center;text-align:left}
+.scr .pres .pbig{width:auto;height:72vh;max-width:36vw;margin:0}
+.scr .pres .pbig .pic{border-radius:3vmin}
+.scr .pres .pbig .rays{width:140vmin;height:140vmin;margin:-70vmin 0 0 -70vmin}
+.scr .pres .ptxt{flex:0 1 46vw;min-width:0}
+.scr .pres .pk{font-size:1.7rem;margin:1vmin 0 2vmin}
+.scr .pres .pname{font-size:clamp(3.6rem,12vmin,11rem);text-align:left;line-height:1.02}
+.scr .pres .pname.long{font-size:clamp(2.6rem,8vmin,7rem)}
+.scr .pres .pdots{gap:1.6vmin;margin-top:5vmin}
+.scr .pres .pdots i{width:1.9vmin;height:1.9vmin}
+@media (max-aspect-ratio:1/1){.scr .pres.nom1{flex-direction:column;text-align:center}.scr .pres .pbig{height:46vh;max-width:70vw}.scr .pres .pname{text-align:center}}
+
+/* Botón de voz (esquina, discreto) */
+.snd{position:fixed;z-index:90;right:1.4vmin;bottom:1.4vmin;border:1px solid rgba(255,255,255,.35);border-radius:99px;padding:.7vmin 1.8vmin;background:rgba(10,24,36,.55);color:#fff;font:inherit;font-size:1rem;cursor:pointer;opacity:.35;transition:opacity .2s}
+.snd:hover,.snd.on:hover{opacity:1}
+.snd.on{opacity:.2}

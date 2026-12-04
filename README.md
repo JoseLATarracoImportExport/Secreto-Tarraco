@@ -52,13 +52,15 @@ Cada `git push` a `main` redespliega solo: Render vigila el repositorio (el de G
 Se maneja todo desde **`/admin` → Gala en directo**. Proyecta **`/pantalla`** en el proyector (QR, cuenta atrás, ganador).
 
 1. **Abrir sala de espera**: los móviles que escanean el QR ven "Estás dentro" y cuántos hay conectados. La cuenta es anónima (no se guardan nombres).
-2. **Lanzar ronda**: todos votan a la vez en esa categoría, con cuenta atrás opcional (tiempo por ronda configurable; 0 = sin límite). Cada móvil cabe en una pantalla, sin scroll.
+2. **Lanzar ronda**: primero se **presenta el premio y luego cada nominado, uno a uno** (botón "Siguiente nominado"; la pantalla grande dice su nombre con voz grave). Tras el último, se abre la votación: todos votan a la vez, con cuenta atrás opcional (tiempo por ronda configurable; 0 = sin límite). Cada móvil cabe en una pantalla, sin scroll. La presentación se puede desactivar en "Opciones de ronda" o saltar con "Abrir votación ya".
+   - **Voz**: en `/pantalla` pulsa una vez "Activar voz" (esquina inferior derecha; el navegador exige un clic). Usa las voces del sistema (en Windows, "Microsoft Pablo" suena grave). Dice el premio, cada nominado, "Abierta la votación" y el ganador.
 3. **Cerrar votación** (o se cierra sola al llegar a 0): nadie puede votar y el resultado sigue oculto.
 4. **Revelar resultado**: aparece el ganador en grande, con confeti. Un solo ganador por premio; si empatan, salen todos los empatados.
 5. **Siguiente ronda** y así hasta **la final**, que muestra la lista de ganadores. También puedes lanzar o repetir cualquier categoría desde la lista de rondas.
 
 - Durante la votación solo el admin ve los conteos. Los móviles y la pantalla ven únicamente cuántos han votado.
 - Mientras la ronda esté abierta se puede cambiar el voto (opcional).
+- **Trucar el resultado**: en Gala en directo (al cerrar o revelar) y en Resultados, cada nominado tiene "Hacer ganador" y ajustes ±1. El ajuste se suma a los votos reales, se ve al instante en pantalla y móviles (también con el resultado ya revelado) y no se expone al público; "Reiniciar categoría" lo quita.
 - **Categorías y nominados**: crear/editar/ordenar/ocultar, entre 2 y 4 nominados, foto por nominado (se reduce a 800 px en el navegador). Una categoría necesita al menos 2 nominados para poder lanzarse.
 - **Personas**: biblioteca de personas con foto, que se guarda y se reutiliza en cualquier categoría o en futuras galas (desde un nominado, "Guardar en biblioteca").
 - **Resultados**: en vivo con barras. **Herramientas**: copia manual, exportar JSON, reiniciar votos (pide escribir `REINICIAR`).

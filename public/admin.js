@@ -52,6 +52,7 @@
   const PHASE = {
     off: ['EN ESPERA', 'Los participantes ven la pantalla de bienvenida'],
     lobby: ['SALA ABIERTA', 'Los participantes entran y esperan la primera ronda'],
+    present: ['PRESENTANDO NOMINADOS', 'Pantalla y móviles muestran a los nominados uno a uno; aún no se vota'],
     round: ['VOTANDO', 'Ronda en curso: los móviles votan ahora'],
     locked: ['VOTACIÓN CERRADA', 'Nadie puede votar; el resultado sigue oculto'],
     reveal: ['RESULTADO EN PANTALLA', 'Todos ven el resultado de la ronda'],
@@ -77,6 +78,18 @@
     $('#body').innerHTML = { gala: galaView, cats: catsView, people: peopleView, results: resultsView, tools: toolsView }[tab]();
   }
 
+  // Filas de nominados con barras y controles para "trucar" el resultado: ajustar votos o dejar a uno como ganador. El ajuste se suma a los votos reales y se ve en vivo.
+  function nomRows(c) {
+    const tot = c.total, top = Math.max(0, ...c.nominees.map((n) => n.votes));
+    return c.nominees.map((n) => { const pct = tot ? Math.round((n.votes / tot) * 1000) / 10 : 0; const lead = top > 0 && n.votes === top; return `
+      <div class="rrow ${lead ? 'lead' : ''}" data-nid="${n.id}"><div class="rtop"><span class="rn">${esc(n.name)}${lead ? ' (en cabeza)' : ''}</span><span class="rv"><b>${n.votes}</b> · ${pct}%</span></div>
+        <div class="bar"><i style="width:${pct}%"></i></div>
+        <div class="adj"><span class="muted">${n.real} ${n.real === 1 ? 'voto real' : 'votos reales'}${n.bonus ? ` · ajuste ${n.bonus > 0 ? '+' : ''}${n.bonus}` : ''}</span>
+          <button class="btn sm" data-a="adj" data-d="-1" aria-label="Quitar un voto a ${esc(n.name)}">−1</button><button class="btn sm" data-a="adj" data-d="1" aria-label="Sumar un voto a ${esc(n.name)}">+1</button>
+          <button class="btn sm go" data-a="winner" ${lead && n.votes > Math.max(0, ...c.nominees.filter((x) => x.id !== n.id).map((x) => x.votes)) ? 'disabled' : ''}>Hacer ganador</button>
+          ${n.bonus ? '<button class="btn sm" data-a="adjclear">Quitar ajuste</button>' : ''}</div></div>`; }).join('') || '<p class="muted">Sin nominados.</p>';
+  }
+
   function galaView() {
     const [label, desc] = PHASE[D.phase];
     const cur = D.categories.find((c) => c.id === D.roundCat);
@@ -84,30 +97,32 @@
     const rounds = D.categories.filter(playable);
     const played = rounds.filter((c) => c.played).length;
     const B = (a, text, cls = 'go') => `<button class="btn big ${cls}" data-a="ctl" data-v="${a}">${text}</button>`;
+    const nNom = cur ? cur.nominees.length : 0;
+    const stepLabel = D.presIdx < 0 ? 'Presentar al primer nominado' : D.presIdx + 1 < nNom ? `Siguiente nominado (${D.presIdx + 2} de ${nNom})` : 'Abrir la votación';
     const main = {
       off: B('lobby', 'Abrir sala de espera'),
+      present: B('step', stepLabel) + B('open', 'Saltar y abrir votación ya', ''),
       lobby: next ? B('start', `Lanzar ronda: ${esc(next.name)}`) : '<p class="muted">No hay categorías listas: necesitan estar visibles y tener al menos 2 nominados.</p>',
       round: B('lock', 'Cerrar votación', '') + B('reveal', 'Cerrar y revelar resultado'),
       locked: B('reveal', 'Revelar resultado'),
       reveal: next ? B('next', `Siguiente ronda: ${esc(next.name)}`) : B('final', 'Ir a la final con los ganadores'),
       final: B('lobby', 'Volver a la sala de espera', ''),
     }[D.phase];
-    const live = cur && ['round', 'locked', 'reveal'].includes(D.phase);
-    const voted = live ? cur.total : 0, here = Math.max(D.connected, voted);
+    const live = cur && ['present', 'round', 'locked', 'reveal'].includes(D.phase);
+    const voted = live ? cur.real : 0, here = Math.max(D.connected, voted);
     const top = live ? Math.max(0, ...cur.nominees.map((n) => n.votes)) : 0;
     return `<div class="status ${D.phase}"><b>${label}</b><span>${desc}</span></div>
     <div class="btns">${main}</div>
     <div class="btns sec">
+      ${D.phase === 'present' && D.presIdx >= 0 ? '<button class="btn sm" data-a="ctl" data-v="prev">Nominado anterior</button>' : ''}
       ${D.phase !== 'off' ? '<button class="btn sm" data-a="ctl" data-v="off">Pantalla de bienvenida</button>' : ''}
       ${!['off', 'final'].includes(D.phase) ? '<button class="btn sm" data-a="ctl" data-v="final">Ir a la final</button>' : ''}
       <a class="btn sm" href="/pantalla" target="_blank" rel="noopener">Abrir pantalla grande</a>
     </div>
     ${live ? `<div class="card cadm livecard"><div class="top"><h3>${esc(cur.name)} <span class="muted">· ronda ${rounds.findIndex((c) => c.id === cur.id) + 1} de ${rounds.length}</span></h3>
       ${D.phase === 'round' ? (D.roundEnds ? `<b class="cd" data-end="${D.roundEnds}">${mmss(D.roundEnds - (Date.now() + offset))}</b>` : '<b class="cd">Sin límite</b>') : ''}</div>
-      <p class="muted"><b>${voted}</b> de ${here} conectados han votado</p>
-      ${cur.nominees.map((n) => { const pct = voted ? Math.round((n.votes / voted) * 1000) / 10 : 0; return `
-        <div class="rrow ${top > 0 && n.votes === top ? 'lead' : ''}"><div class="rtop"><span class="rn">${esc(n.name)}</span><span class="rv"><b>${n.votes}</b> · ${pct}%</span></div>
-        <div class="bar"><i style="width:${pct}%"></i></div></div>`; }).join('')}</div>` : ''}
+      ${D.phase === 'present' ? '' : `<p class="muted"><b>${voted}</b> de ${here} conectados han votado</p>`}
+      ${D.phase === 'present' ? cur.nominees.map((n, i) => `<div class="rrow ${i === D.presIdx ? 'lead' : ''}"><div class="rtop"><span class="rn">${i + 1}. ${esc(n.name)}${i === D.presIdx ? ' (en pantalla)' : ''}</span></div></div>`).join('') : nomRows(cur)}</div>` : ''}
     <div class="stats">
       <div class="stat"><b>${D.connected}</b><span>Conectados ahora</span></div>
       <div class="stat"><b>${played}/${rounds.length}</b><span>Rondas jugadas</span></div>
@@ -115,9 +130,9 @@
     </div>
     <p class="muted">Se cuentan dispositivos, no personas: un móvil y un PC de la misma persona suman 2, y una ventana privada cuenta como otro dispositivo. Un móvil con la pantalla apagada sigue contando 3 minutos; si se cierra la pestaña, deja de contar al momento.</p>
     <div class="card cadm"><h3>Rondas</h3>
-      ${D.categories.map((c, i) => `<div class="rnd ${c.id === D.roundCat && ['round', 'locked', 'reveal'].includes(D.phase) ? 'cur' : ''}">
+      ${D.categories.map((c, i) => `<div class="rnd ${c.id === D.roundCat && ['present', 'round', 'locked', 'reveal'].includes(D.phase) ? 'cur' : ''}">
         <span class="no">${String(i + 1).padStart(2, '0')}</span><span class="nm">${esc(c.name)}</span>
-        <span class="chip">${c.id === D.roundCat && D.phase === 'round' ? 'Votando' : c.played ? 'Jugada' : !c.active ? 'Oculta' : c.nominees.length < 2 ? 'Faltan nominados' : 'Pendiente'}</span>
+        <span class="chip">${c.id === D.roundCat && D.phase === 'present' ? 'Presentando' : c.id === D.roundCat && D.phase === 'round' ? 'Votando' : c.played ? 'Jugada' : !c.active ? 'Oculta' : c.nominees.length < 2 ? 'Faltan nominados' : 'Pendiente'}</span>
         <button class="btn sm" data-a="startcat" data-id="${c.id}" ${playable(c) ? '' : 'disabled'}>${c.played ? 'Repetir' : 'Lanzar esta'}</button></div>`).join('') || '<p class="muted">Aún no hay categorías.</p>'}
     </div>
     <div class="grid2">
@@ -131,6 +146,7 @@
         <label class="fl" for="secs">Tiempo por ronda (segundos, 0 = sin límite)</label>
         <div class="url"><input type="text" inputmode="numeric" id="secs" value="${D.roundSeconds}" maxlength="3"><button class="btn sm go" data-a="savesecs">Guardar</button></div>
         <label class="chk"><input type="checkbox" data-a="allowchange" ${D.allowChange ? 'checked' : ''}> Permitir cambiar el voto mientras la ronda esté abierta</label>
+        <label class="chk"><input type="checkbox" data-a="presentmode" ${D.presentMode ? 'checked' : ''}> Presentar a los nominados uno a uno antes de votar (con voz en la pantalla grande)</label>
         <p class="muted">Cuando acaba el tiempo, el servidor cierra solo la votación y el resultado queda oculto hasta que pulses "Revelar".</p>
         <p class="muted">Esta página no hace falta tenerla abierta: el estado vive en el servidor.</p>
       </div></div>`;
@@ -185,20 +201,15 @@
     return `<div class="stats"><div class="stat"><b>${D.totalVotes}</b><span>Votos totales</span></div>
       <div class="stat"><b>${D.voters}</b><span>Participantes</span></div>
       <div class="stat"><b>${D.categories.length}</b><span>Categorías</span></div></div>
-      ${D.categories.map((c) => {
-        const top = Math.max(0, ...c.nominees.map((n) => n.votes));
-        return `<div class="card cadm" data-cat="${c.id}"><div class="top" style="margin:0 0 6px"><h3 style="margin:0">${esc(c.name)} <span class="muted">· ${c.total} votos${c.active ? '' : ' · oculta'}</span></h3>
-          <button class="btn sm danger" data-a="resetcat">Reiniciar categoría</button></div>
-          ${c.nominees.map((n) => { const pct = c.total ? Math.round((n.votes / c.total) * 1000) / 10 : 0; return `
-            <div class="rrow ${top > 0 && n.votes === top ? 'lead' : ''}"><div class="rtop"><span class="rn">${esc(n.name)}${top > 0 && n.votes === top ? ' (en cabeza)' : ''}</span><span class="rv"><b>${n.votes}</b> · ${pct}%</span></div>
-            <div class="bar"><i style="width:${pct}%"></i></div></div>`; }).join('') || '<p class="muted">Sin nominados.</p>'}</div>`;
-      }).join('')}`;
+      <p class="muted">¿No te gusta quién va ganando? Cada nominado tiene "Hacer ganador" y ajuste de votos (±1). Se nota al instante en la pantalla y en los móviles, también con el resultado ya revelado. "Reiniciar categoría" quita los ajustes.</p>
+      ${D.categories.map((c) => `<div class="card cadm" data-cat="${c.id}"><div class="top" style="margin:0 0 6px"><h3 style="margin:0">${esc(c.name)} <span class="muted">· ${c.total} votos${c.total !== c.real ? ` (${c.real} reales)` : ''}${c.active ? '' : ' · oculta'}</span></h3>
+          <button class="btn sm danger" data-a="resetcat">Reiniciar categoría</button></div>${nomRows(c)}</div>`).join('')}`;
   }
 
   function toolsView() {
     return `<div class="grid2">
       <div class="card"><h3>Copia de seguridad</h3>
-        <p class="muted">Se hace una copia automática al cambiar el estado de la gala y antes de cualquier borrado. Se guardan en <code>data/backups/</code>.</p>
+        <p class="muted">Se hace una copia automática al cambiar el estado de la gala y antes de cualquier borrado. Son instantáneas dentro de la base de datos (las últimas 40).</p>
         <div class="btns"><button class="btn" data-a="backup">Crear copia ahora</button>
         <a class="btn" href="/api/admin/export">Descargar resultados (JSON)</a></div></div>
       <div class="card"><h3>Zona peligrosa</h3>
@@ -242,9 +253,19 @@
         }
         case 'startcat': {
           const c = D.categories.find((x) => x.id === Number(el.dataset.id));
-          if (D.phase === 'round' && !confirm('Hay una votación abierta. ¿Cerrarla y lanzar "' + c.name + '"?')) return;
+          if (['present', 'round'].includes(D.phase) && D.roundCat !== c.id && !confirm('Hay una ronda en curso. ¿Cerrarla y lanzar "' + c.name + '"?')) return;
           if (c.played && !confirm('"' + c.name + '" ya se jugó y tiene ' + c.total + ' votos. ¿Repetir la ronda? Los votos actuales se mantienen.')) return;
           await api('/api/admin/gala', 'POST', { action: 'start', categoryId: c.id });
+          await reload();
+          break;
+        }
+        case 'adj': case 'adjclear': case 'winner': {
+          const nomId = Number(el.closest('[data-nid]').dataset.nid);
+          const n = D.categories.flatMap((c) => c.nominees).find((x) => x.id === nomId);
+          if (a === 'winner') {
+            if (D.phase === 'reveal' && !confirm('El resultado ya está en pantalla. ¿Cambiarlo ahora y dejar a ' + n.name + ' como ganador?')) return;
+            await api(`/api/admin/nominees/${nomId}/winner`, 'POST', {});
+          } else await api(`/api/admin/nominees/${nomId}/bonus`, 'POST', { bonus: a === 'adjclear' ? 0 : n.bonus + Number(el.dataset.d) });
           await reload();
           break;
         }
@@ -355,6 +376,8 @@
   root.addEventListener('change', (e) => {
     if (e.target.dataset.a === 'allowchange')
       act(async () => { await api('/api/admin/gala', 'POST', { allowChange: e.target.checked }); await reload(); });
+    if (e.target.dataset.a === 'presentmode')
+      act(async () => { await api('/api/admin/gala', 'POST', { presentMode: e.target.checked }); await reload(); });
   });
 
   // Foto: se reduce en el navegador (máx. 800px) para que cargue rápido en los móviles.
