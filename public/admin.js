@@ -92,11 +92,10 @@
 
   // ---------- vistas ----------
   function shell() {
-    root.innerHTML = `<header class="atop"><div class="wrap"><div class="brand"><img src="/logo.jpg" alt="" width="52" height="53"><h1>Tarraco Awards · Admin</h1></div>
-      <button class="btn sm" data-a="logout">Cerrar sesión</button></div></header><div class="wrap">
-      <div class="tabs" role="tablist">${[['gala', 'Gala en directo'], ['cats', 'Categorías y nominados'], ['people', 'Personas'], ['results', 'Resultados'], ['tools', 'Herramientas']]
-        .map(([k, l]) => `<button class="tab ${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-a="tab" data-v="${k}">${l}</button>`).join('')}</div>
-      <div id="body"></div></div>
+    root.innerHTML = `<header class="abar"><div class="wrap abar-in"><div class="brand"><img src="/logo.jpg" alt="" width="36" height="37"><b>Tarraco Awards</b></div>
+      <nav class="tabs" role="tablist" aria-label="Secciones">${TABS.map(([k, l], i) => `<button class="tab ${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-a="tab" data-v="${k}" title="Atajo: tecla ${i + 1}">${l}<kbd>${i + 1}</kbd></button>`).join('')}</nav>
+      <div class="hright"><button class="pill" id="hstat" data-a="tab" data-v="gala" title="Ir al control de la gala"></button><button class="btn sm" data-a="logout">Salir</button></div></div></header>
+      <div class="wrap"><div id="body"></div></div>
       <input type="file" id="file" accept="image/*" hidden>`;
     $('#file').addEventListener('change', onFile);
     renderTab();
@@ -104,7 +103,9 @@
 
   function renderTab() {
     if (!D) return;
-    $('#body').innerHTML = { gala: galaView, cats: catsView, people: peopleView, results: resultsView, tools: toolsView }[tab]();
+    renderHead();
+    if (!TABS.some(([k]) => k === tab)) tab = 'gala';
+    $('#body').innerHTML = { gala: galaView, screen: screenView, cats: catsView, people: peopleView, results: resultsView, tools: toolsView }[tab]();
   }
 
   // Filas de nominados con barras y controles para "trucar" el resultado: ajustar votos o dejar a uno como ganador. El ajuste se suma a los votos reales y se ve en vivo.
@@ -117,6 +118,41 @@
           <button class="btn sm" data-a="adj" data-d="-1" aria-label="Quitar un voto a ${esc(n.name)}">−1</button><button class="btn sm" data-a="adj" data-d="1" aria-label="Sumar un voto a ${esc(n.name)}">+1</button>
           <button class="btn sm go" data-a="winner" ${lead && n.votes > Math.max(0, ...c.nominees.filter((x) => x.id !== n.id).map((x) => x.votes)) ? 'disabled' : ''}>Hacer ganador</button>
           ${n.bonus ? '<button class="btn sm" data-a="adjclear">Quitar ajuste</button>' : ''}</div></div>`; }).join('') || '<p class="muted">Sin nominados.</p>';
+  }
+
+  const OPEN = ['present', 'round', 'locked', 'reveal'];
+  const TABS = [['gala', 'Control'], ['screen', 'Pantalla'], ['cats', 'Premios'], ['people', 'Personas'], ['results', 'Resultados'], ['tools', 'Ajustes']];
+  const openCats = new Set(); // premios desplegados (se recuerda entre redibujados)
+  const dot = (k) => `<i class="dot ${k}"></i>`;
+  const screenStatus = () => !D.screen ? ['bad', 'Sin conexión', 'Abre /pantalla en el PC del proyector (mejor con Microsoft Edge: trae voces naturales).']
+    : !D.screen.unlocked ? ['warn', 'Falta un clic', 'Haz un clic (o pulsa una tecla) sobre /pantalla: sin él el navegador no deja sonar ni la voz ni el vídeo.']
+    : ['ok', 'Lista', 'Conectada y con el sonido permitido.'];
+  const introStatus = () => { const s = D.screen && D.screen.intro; return s === 'playing' ? 'Sonando ahora' : s === 'starting' ? 'Arrancando…' : /^blocked/.test(s || '') ? 'Bloqueada: falta un clic sobre /pantalla' : s === 'ended' ? 'Terminada' : 'Lista'; };
+
+  // Estado en la barra fija: se ve desde cualquier pestaña
+  function renderHead() {
+    const el = $('#hstat');
+    if (!el || !D) return;
+    el.className = 'pill ' + D.phase;
+    el.innerHTML = `<b>${PHASE[D.phase][0]}</b><span>${D.connected} conectados</span><span>${dot(screenStatus()[0])}Pantalla</span>`;
+  }
+
+  // Mando rápido de la pantalla grande: siempre a mano en la pestaña Control
+  function screenQuick() {
+    const [k, t] = screenStatus(), off = D.screen ? '' : 'disabled';
+    return `<div class="card cadm"><h3>Pantalla grande</h3>
+      <div class="srow">${dot(k)}<b>${t}</b><a class="lnk" href="/pantalla" target="_blank" rel="noopener">Abrir ↗</a></div>
+      <div class="btns two"><button class="btn go" data-a="intro-play" ${off}>▶ Intro</button><button class="btn" data-a="intro-stop" ${off}>⏹ Parar</button></div>
+      <p class="muted">Intro: ${introStatus()}</p>
+      <div class="btns two vrow"><label class="chk"><input type="checkbox" data-a="voiceon" ${D.voiceOn ? 'checked' : ''}> Voz</label>
+        <button class="btn sm" data-a="voicetest" ${D.voiceOn && D.screen ? '' : 'disabled'}>Probar voz</button></div></div>`;
+  }
+
+  function roundsCard() {
+    return `<div class="card cadm"><h3>Rondas</h3><div class="rlist">${D.categories.map((c, i) => `<div class="rnd ${c.id === D.roundCat && OPEN.includes(D.phase) ? 'cur' : ''}">
+        <span class="no">${String(i + 1).padStart(2, '0')}</span><span class="nm">${esc(c.name)}</span>
+        <span class="chip">${c.id === D.roundCat && D.phase === 'present' ? 'Presentando' : c.id === D.roundCat && D.phase === 'round' ? 'Votando' : c.played ? 'Jugada' : !c.active ? 'Oculta' : c.nominees.length < 2 ? 'Faltan nominados' : 'Pendiente'}</span>
+        <button class="btn sm" data-a="startcat" data-id="${c.id}" ${playable(c) ? '' : 'disabled'}>${c.played ? 'Repetir' : 'Lanzar'}</button></div>`).join('') || '<p class="muted">Aún no hay categorías.</p>'}</div></div>`;
   }
 
   function galaView() {
@@ -137,85 +173,60 @@
       reveal: next ? B('next', `Siguiente ronda: ${esc(next.name)}`) : B('final', 'Ir a la final con los ganadores'),
       final: B('lobby', 'Volver a la sala de espera', ''),
     }[D.phase];
-    const live = cur && ['present', 'round', 'locked', 'reveal'].includes(D.phase);
+    const live = cur && OPEN.includes(D.phase);
     const voted = live ? cur.real : 0, here = Math.max(D.connected, voted);
-    const top = live ? Math.max(0, ...cur.nominees.map((n) => n.votes)) : 0;
-    return `<div class="status ${D.phase}"><b>${label}</b><span>${desc}</span></div>
-    <div class="btns">${main}</div>
-    <div class="btns sec">
-      ${D.phase === 'present' && D.presIdx >= 0 ? '<button class="btn sm" data-a="ctl" data-v="prev">Nominado anterior</button>' : ''}
-      ${D.phase !== 'off' ? '<button class="btn sm" data-a="ctl" data-v="off">Pantalla de bienvenida</button>' : ''}
-      ${!['off', 'final'].includes(D.phase) ? '<button class="btn sm" data-a="ctl" data-v="final">Ir a la final</button>' : ''}
-      <a class="btn sm" href="/pantalla" target="_blank" rel="noopener">Abrir pantalla grande</a>
-    </div>
-    ${live ? `<div class="card cadm livecard"><div class="top"><h3>${esc(cur.name)} <span class="muted">· ronda ${rounds.findIndex((c) => c.id === cur.id) + 1} de ${rounds.length}</span></h3>
-      ${D.phase === 'round' ? (D.roundEnds ? `<b class="cd" data-end="${D.roundEnds}">${mmss(D.roundEnds - (Date.now() + offset))}</b>` : '<b class="cd">Sin límite</b>') : ''}</div>
-      ${D.phase === 'present' ? '' : `<p class="muted"><b>${voted}</b> de ${here} conectados han votado</p>`}
-      ${D.phase === 'present' ? cur.nominees.map((n, i) => `<div class="rrow ${i === D.presIdx ? 'lead' : ''}"><div class="rtop"><span class="rn">${i + 1}. ${esc(n.name)}${i === D.presIdx ? ' (en pantalla)' : ''}</span></div></div>`).join('') : nomRows(cur)}</div>` : ''}
-    <div class="stats">
-      <div class="stat"><b>${D.connected}</b><span>Conectados ahora</span></div>
-      <div class="stat"><b>${played}/${rounds.length}</b><span>Rondas jugadas</span></div>
-      <div class="stat"><b>${D.totalVotes}</b><span>Votos totales</span></div>
-    </div>
-    <p class="muted">Se cuentan dispositivos, no personas: un móvil y un PC de la misma persona suman 2, y una ventana privada cuenta como otro dispositivo. Un móvil con la pantalla apagada sigue contando 3 minutos; si se cierra la pestaña, deja de contar al momento.</p>
-    <div class="card cadm"><h3>Rondas</h3>
-      ${D.categories.map((c, i) => `<div class="rnd ${c.id === D.roundCat && ['present', 'round', 'locked', 'reveal'].includes(D.phase) ? 'cur' : ''}">
-        <span class="no">${String(i + 1).padStart(2, '0')}</span><span class="nm">${esc(c.name)}</span>
-        <span class="chip">${c.id === D.roundCat && D.phase === 'present' ? 'Presentando' : c.id === D.roundCat && D.phase === 'round' ? 'Votando' : c.played ? 'Jugada' : !c.active ? 'Oculta' : c.nominees.length < 2 ? 'Faltan nominados' : 'Pendiente'}</span>
-        <button class="btn sm" data-a="startcat" data-id="${c.id}" ${playable(c) ? '' : 'disabled'}>${c.played ? 'Repetir' : 'Lanzar esta'}</button></div>`).join('') || '<p class="muted">Aún no hay categorías.</p>'}
-    </div>
-    <div class="grid2">
-      <div class="card"><h3>Código QR de participación</h3>
-        <img class="qr" src="/api/admin/qr.svg?v=${encodeURIComponent(D.publicUrl)}" alt="QR">
-        <div class="url"><input type="text" aria-label="URL pública" id="purl" value="${esc(D.publicUrl)}"><button class="btn sm" data-a="copy">Copiar</button></div>
-        <div class="url"><button class="btn sm" data-a="saveurl">Guardar URL</button><a class="btn sm" href="${esc(D.publicUrl)}/" target="_blank" rel="noopener">Abrir página</a></div>
-        <p class="muted">El QR es permanente: no cambia entre rondas. Si cambias la URL, hay que volver a imprimir/proyectar el QR.</p>
+    return `<div class="cols"><div class="main">
+      <div class="status ${D.phase}"><div><b>${label}</b><span>${desc}</span></div>
+        <div class="mini"><div><b>${D.connected}</b><span>conectados</span></div><div><b>${played}/${rounds.length}</b><span>rondas</span></div><div><b>${D.totalVotes}</b><span>votos</span></div></div></div>
+      <div class="btns">${main}</div>
+      <div class="btns sec">
+        ${D.phase === 'present' && D.presIdx >= 0 ? '<button class="btn sm" data-a="ctl" data-v="prev">Nominado anterior</button>' : ''}
+        ${D.phase !== 'off' ? '<button class="btn sm" data-a="ctl" data-v="off">Pantalla de bienvenida</button>' : ''}
+        ${!['off', 'final'].includes(D.phase) ? '<button class="btn sm" data-a="ctl" data-v="final">Ir a la final</button>' : ''}
       </div>
-      <div class="card"><h3>Opciones de ronda</h3>
-        <label class="fl" for="secs">Tiempo por ronda (segundos, 0 = sin límite)</label>
-        <div class="url"><input type="text" inputmode="numeric" id="secs" value="${D.roundSeconds}" maxlength="3"><button class="btn sm go" data-a="savesecs">Guardar</button></div>
-        <label class="chk"><input type="checkbox" data-a="allowchange" ${D.allowChange ? 'checked' : ''}> Permitir cambiar el voto mientras la ronda esté abierta</label>
-        <label class="chk"><input type="checkbox" data-a="presentmode" ${D.presentMode ? 'checked' : ''}> Presentar a los nominados uno a uno antes de votar (con voz en la pantalla grande)</label>
-        <p class="muted">Cuando acaba el tiempo, el servidor cierra solo la votación y el resultado queda oculto hasta que pulses "Revelar".</p>
-        <p class="muted">Esta página no hace falta tenerla abierta: el estado vive en el servidor.</p>
-      </div></div>
-    <div class="card cadm"><h3>Voz de la pantalla grande</h3>
-      <p class="muted">${!D.screen ? '⚠️ La pantalla grande no está conectada. Abre <b>/pantalla</b> en el PC del proyector (mejor con Microsoft Edge: trae voces naturales).'
-        : D.screen.unlocked ? '✅ Pantalla conectada y lista para hablar.'
-        : '⚠️ Pantalla conectada, pero falta <b>un clic (o una tecla) sobre /pantalla</b>: el navegador no deja hablar sin él. Hazlo una vez antes de empezar.'}
-        ${D.screen && D.screen.last ? `<br>Último audio del locutor: ${D.screen.last.ok ? '✅ sonó' : '❌ falló'} · «${esc(D.screen.last.text)}»${D.screen.last.ok ? '' : ' · motivo: ' + esc(D.screen.last.err) + (/NotAllowed/.test(D.screen.last.err) ? ' (haz clic en /pantalla y vuelve a probar)' : '')}` : ''}</p>
-      <label class="chk"><input type="checkbox" data-a="voiceon" ${D.voiceOn ? 'checked' : ''}> Activar la voz (dice el premio, cada nominado y el ganador)</label>
-      <label class="fl" for="vname">Voz (las que tiene el navegador de la pantalla; ★ = natural, suena mejor)</label>
-      <div class="url"><select id="vname" data-a="voicename"><option value="">Automática (la mejor disponible)</option><option value="@clips" ${D.voiceName === '@clips' ? 'selected' : ''}>🎙️ Locutor profesional (voz grabada, la más natural)</option>${((D.screen && D.screen.voices) || []).map((v) => `<option value="${esc(v.name)}" ${v.name === D.voiceName ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, ''))}${v.neural ? ' ★' : ''}</option>`).join('')}</select>
-        <button class="btn sm go" data-a="voicetest" ${D.voiceOn && D.screen ? '' : 'disabled'}>Probar voz</button></div>
-      <p class="muted">"Probar voz" la hace sonar en la pantalla grande, no en este navegador. Solo habla la pantalla grande; los móviles no.</p>
-    </div>
-    <div class="card cadm"><h3>Intro en vídeo</h3>
-      <p class="muted">${!D.screen ? '⚠️ La pantalla grande no está conectada (abre <b>/pantalla</b> en el PC del proyector).'
-        : !D.screen.unlocked ? '⚠️ Falta <b>un clic (o una tecla) sobre /pantalla</b> para que el navegador deje sonar el audio. Hazlo una vez antes de empezar.'
-        : D.screen.intro === 'playing' ? '▶️ Reproduciéndose ahora en la pantalla grande.'
-        : /^blocked/.test(D.screen.intro || '') ? '❌ El navegador bloqueó el vídeo (' + esc(D.screen.intro) + '). Haz clic en /pantalla y vuelve a lanzarlo.'
-        : '✅ Pantalla lista.'}</p>
-      <div class="url"><button class="btn sm go" data-a="intro-play" ${D.screen ? '' : 'disabled'}>▶ Reproducir intro en la pantalla</button>
-        <button class="btn sm" data-a="intro-stop" ${D.screen ? '' : 'disabled'}>⏹ Parar</button></div>
-      <p class="muted">Se ve en pantalla completa y con audio solo en la pantalla grande. Si no entra en pantalla completa, pulsa <b>F11</b> una vez en /pantalla. Dura 1 minuto; al acabar vuelve sola a la gala.</p>
-    </div>
-    ${(() => { const c = D.voiceClips || { need: 0, ready: 0, lines: [] };
-      return `<div class="card cadm"><h3>Locutor profesional (mp3 propios)</h3>
-        <p class="muted"><b>${c.ready}/${c.need}</b> locuciones subidas. 1) Descarga la lista. 2) Crea cada frase en ElevenLabs y descarga el mp3. 3) Renombra cada archivo con su número (<b>01.mp3</b>, <b>02.mp3</b>…). 4) Súbelos todos juntos. Si falta alguna, la pantalla usa la voz del navegador. Si cambias premios o nombres, vuelve a descargar la lista y sube solo las nuevas.</p>
-        <div class="btns"><button class="btn sm" data-a="cliplist">Descargar lista de frases</button>
-          <button class="btn sm go" data-a="clippick">Subir mp3…</button></div>
+      ${live ? `<div class="card cadm livecard"><div class="top"><h3>${esc(cur.name)} <span class="muted">· ronda ${rounds.findIndex((c) => c.id === cur.id) + 1} de ${rounds.length}</span></h3>
+        ${D.phase === 'round' ? (D.roundEnds ? `<b class="cd" data-end="${D.roundEnds}">${mmss(D.roundEnds - (Date.now() + offset))}</b>` : '<b class="cd">Sin límite</b>') : ''}</div>
+        ${D.phase === 'present' ? '' : `<p class="muted"><b>${voted}</b> de ${here} conectados han votado</p>`}
+        ${D.phase === 'present' ? cur.nominees.map((n, i) => `<div class="rrow ${i === D.presIdx ? 'lead' : ''}"><div class="rtop"><span class="rn">${i + 1}. ${esc(n.name)}${i === D.presIdx ? ' (en pantalla)' : ''}</span></div></div>`).join('') : nomRows(cur)}</div>` : ''}
+      <details class="help"><summary>¿Cómo se cuentan los conectados?</summary><p class="muted">Se cuentan dispositivos, no personas: un móvil y un PC de la misma persona suman 2, y una ventana privada cuenta como otro dispositivo. Un móvil con la pantalla apagada sigue contando 3 minutos; si se cierra la pestaña, deja de contar al momento. Esta página no hace falta tenerla abierta: el estado vive en el servidor.</p></details>
+    </div><aside class="side">${screenQuick()}${roundsCard()}</aside></div>`;
+  }
+
+  function screenView() {
+    const [k, t, hint] = screenStatus();
+    const c = D.voiceClips || { need: 0, ready: 0, lines: [] };
+    const last = D.screen && D.screen.last, off = D.screen ? '' : 'disabled';
+    return `<div class="grid2">
+      <div class="card"><h3>Estado de la pantalla</h3>
+        <div class="srow">${dot(k)}<b>${t}</b></div><p class="muted">${hint}</p>
+        ${last ? `<p class="muted">Último audio del locutor: ${last.ok ? '✅ sonó' : '❌ falló'} · «${esc(last.text)}»${last.ok ? '' : ' · motivo: ' + esc(last.err) + (/NotAllowed/.test(last.err) ? ' (haz clic en /pantalla y vuelve a probar)' : '')}</p>` : ''}
+        <div class="btns"><a class="btn sm" href="/pantalla" target="_blank" rel="noopener">Abrir pantalla grande</a></div></div>
+      <div class="card"><h3>Intro en vídeo</h3>
+        <div class="srow">${dot(D.screen && D.screen.intro === 'playing' ? 'ok' : 'off')}<b>${introStatus()}</b></div>
+        <div class="btns two"><button class="btn go" data-a="intro-play" ${off}>▶ Reproducir intro</button><button class="btn" data-a="intro-stop" ${off}>⏹ Parar</button></div>
+        <p class="muted">Se ve a pantalla completa y con audio solo en la pantalla grande. Dura 1 minuto y al acabar vuelve sola a la gala.</p></div>
+      <div class="card"><h3>Voz de la pantalla</h3>
+        <label class="chk"><input type="checkbox" data-a="voiceon" ${D.voiceOn ? 'checked' : ''}> Activar la voz (dice el premio, cada nominado y el ganador)</label>
+        <label class="fl" for="vname">Voz (★ = natural, suena mejor)</label>
+        <div class="url"><select id="vname" data-a="voicename"><option value="">Automática (la mejor disponible)</option><option value="@clips" ${D.voiceName === '@clips' ? 'selected' : ''}>🎙️ Locutor profesional (voz grabada, la más natural)</option>${((D.screen && D.screen.voices) || []).map((v) => `<option value="${esc(v.name)}" ${v.name === D.voiceName ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, ''))}${v.neural ? ' ★' : ''}</option>`).join('')}</select>
+          <button class="btn sm go" data-a="voicetest" ${D.voiceOn && D.screen ? '' : 'disabled'}>Probar voz</button></div>
+        <p class="muted">"Probar voz" suena en la pantalla grande, no en este navegador. Los móviles no hablan.</p></div>
+      <div class="card"><h3>Locutor profesional (mp3 propios)</h3>
+        <p class="muted"><b>${c.ready}/${c.need}</b> locuciones subidas. Si falta alguna, la pantalla usa la voz del navegador.</p>
+        <div class="btns"><button class="btn sm" data-a="cliplist">1 · Descargar lista de frases</button><button class="btn sm go" data-a="clippick">2 · Subir mp3…</button></div>
         <div id="clipprog">${clipProg()}</div>
-        <details><summary class="muted">Ver las ${c.need} frases</summary>
-          ${c.lines.map((l, i) => `<div class="rrow"><span>${String(i + 1).padStart(2, '0')} · ${esc(l.text)}</span><span>${l.ready ? `✅ <button class="btn sm" data-a="playclip" data-i="${i}">▶</button>` : '⬜'}</span></div>`).join('')}
-        </details></div>`; })()}`;
+        <details class="help"><summary>Cómo se hace y ver las ${c.need} frases</summary>
+          <p class="muted">Crea cada frase en ElevenLabs, descarga el mp3 y renómbralo con su número (<b>01.mp3</b>, <b>02.mp3</b>…). Súbelos todos juntos. Si cambias premios o nombres, descarga la lista otra vez y sube solo las nuevas.</p>
+          ${c.lines.map((l, i) => `<div class="rrow"><span>${String(i + 1).padStart(2, '0')} · ${esc(l.text)}</span><span>${l.ready ? `✅ <button class="btn sm" data-a="playclip" data-i="${i}">▶</button>` : '⬜'}</span></div>`).join('')}</details></div></div>`;
   }
 
   function catsView() {
-    return `<div class="btns" style="margin-bottom:14px"><div style="flex:1;display:flex;gap:8px"><input type="text" aria-label="Nombre de la nueva categoría" id="newcat" placeholder="Nombre de la nueva categoría (p. ej. El/La más…)" maxlength="80">
-      <button class="btn go" data-a="addcat">Añadir categoría</button></div></div>
+    return `<div class="toolbar"><div class="url"><input type="text" aria-label="Nombre de la nueva categoría" id="newcat" placeholder="Nombre de la nueva categoría (p. ej. El/La más…)" maxlength="80">
+      <button class="btn go" data-a="addcat">Añadir categoría</button></div>
+      <div class="btns"><button class="btn sm" data-a="openall">Abrir todas</button><button class="btn sm" data-a="closeall">Cerrar todas</button></div></div>
     ${D.categories.map((c, i) => `
-      <div class="card cadm" data-cat="${c.id}">
+      <details class="card cadm cat" data-cat="${c.id}" ${openCats.has(c.id) ? 'open' : ''}>
+        <summary><span class="no">${String(i + 1).padStart(2, '0')}</span><span class="nm">${esc(c.name)}</span><span class="chip">${c.nominees.length} nominados${c.active ? '' : ' · oculta'}${c.played ? ' · jugada' : ''}</span></summary>
         <div class="chead"><div class="f">
           <input type="text" aria-label="Nombre del premio" data-f="name" value="${esc(c.name)}" maxlength="80" placeholder="Nombre del premio">
           <textarea aria-label="Frase o descripción" data-f="desc" rows="2" maxlength="200" placeholder="Frase divertida / descripción">${esc(c.description)}</textarea></div>
@@ -240,7 +251,7 @@
           ${c.nominees.length < 4
             ? `<div class="nrow add"><input type="text" aria-label="Nuevo nominado" data-f="addnom" placeholder="Nuevo nominado (${c.nominees.length}/4)" maxlength="60"><button class="btn sm go" data-a="addnom">Añadir</button></div>`
             : '<p class="muted" style="margin:4px 0 0">Máximo de 4 nominados alcanzado.</p>'}
-        </div></div>`).join('') || '<p class="muted">Aún no hay categorías.</p>'}`;
+        </div></details>`).join('') || '<p class="muted">Aún no hay categorías.</p>'}`;
   }
 
   function peopleView() {
@@ -260,15 +271,26 @@
     return `<div class="stats"><div class="stat"><b>${D.totalVotes}</b><span>Votos totales</span></div>
       <div class="stat"><b>${D.voters}</b><span>Participantes</span></div>
       <div class="stat"><b>${D.categories.length}</b><span>Categorías</span></div></div>
-      <p class="muted">¿No te gusta quién va ganando? Cada nominado tiene "Hacer ganador" y ajuste de votos (±1). Se nota al instante en la pantalla y en los móviles, también con el resultado ya revelado. "Reiniciar categoría" quita los ajustes.</p>
+      <details class="help"><summary>Ajustar el resultado</summary><p class="muted">Cada nominado tiene "Hacer ganador" y ajuste de votos (±1). Se nota al instante en la pantalla y en los móviles, también con el resultado ya revelado. "Reiniciar categoría" quita los ajustes.</p></details>
       ${D.categories.map((c) => `<div class="card cadm" data-cat="${c.id}"><div class="top" style="margin:0 0 6px"><h3 style="margin:0">${esc(c.name)} <span class="muted">· ${c.total} votos${c.total !== c.real ? ` (${c.real} reales)` : ''}${c.active ? '' : ' · oculta'}</span></h3>
           <button class="btn sm danger" data-a="resetcat">Reiniciar categoría</button></div>${nomRows(c)}</div>`).join('')}`;
   }
 
   function toolsView() {
     return `<div class="grid2">
+      <div class="card"><h3>Opciones de ronda</h3>
+        <label class="fl" for="secs">Tiempo por ronda (segundos, 0 = sin límite)</label>
+        <div class="url"><input type="text" inputmode="numeric" id="secs" value="${D.roundSeconds}" maxlength="3"><button class="btn sm go" data-a="savesecs">Guardar</button></div>
+        <label class="chk"><input type="checkbox" data-a="allowchange" ${D.allowChange ? 'checked' : ''}> Permitir cambiar el voto mientras la ronda esté abierta</label>
+        <label class="chk"><input type="checkbox" data-a="presentmode" ${D.presentMode ? 'checked' : ''}> Presentar a los nominados uno a uno antes de votar (con voz en la pantalla grande)</label>
+        <p class="muted">Cuando acaba el tiempo, el servidor cierra solo la votación y el resultado queda oculto hasta que pulses "Revelar".</p></div>
+      <div class="card"><h3>Código QR de participación</h3>
+        <img class="qr" src="/api/admin/qr.svg?v=${encodeURIComponent(D.publicUrl)}" alt="QR">
+        <div class="url"><input type="text" aria-label="URL pública" id="purl" value="${esc(D.publicUrl)}"><button class="btn sm" data-a="copy">Copiar</button></div>
+        <div class="url"><button class="btn sm" data-a="saveurl">Guardar URL</button><a class="btn sm" href="${esc(D.publicUrl)}/" target="_blank" rel="noopener">Abrir página</a></div>
+        <p class="muted">El QR es permanente: no cambia entre rondas. Si cambias la URL, hay que volver a imprimir/proyectar el QR.</p></div>
       <div class="card"><h3>Copia de seguridad</h3>
-        <p class="muted">Se hace una copia automática al cambiar el estado de la gala y antes de cualquier borrado. Son instantáneas dentro de la base de datos (las últimas 40).</p>
+        <p class="muted">Se hace una copia automática al cambiar el estado de la gala y antes de cualquier borrado (las últimas 40, dentro de la base de datos).</p>
         <div class="btns"><button class="btn" data-a="backup">Crear copia ahora</button>
         <a class="btn" href="/api/admin/export">Descargar resultados (JSON)</a></div></div>
       <div class="card"><h3>Zona peligrosa</h3>
@@ -300,7 +322,9 @@
     const cid = card && Number(card.dataset.cat), nid = row && Number(row.dataset.nom), pid = prow && Number(prow.dataset.person);
     act(async () => {
       switch (a) {
-        case 'tab': tab = el.dataset.v; LS.set('adm_tab', tab); shell(); break;
+        case 'tab': tab = el.dataset.v; LS.set('adm_tab', tab); shell(); window.scrollTo(0, 0); break;
+        case 'openall': D.categories.forEach((c) => openCats.add(c.id)); renderTab(); break;
+        case 'closeall': openCats.clear(); renderTab(); break;
         case 'logout': await api('/api/admin/logout', 'POST', {}); loggedIn = false; renderLogin(); break;
         case 'ctl': {
           const v = el.dataset.v;
@@ -388,7 +412,7 @@
           const name = $('#newcat').value.trim();
           if (!name) return toast('Escribe un nombre');
           await api('/api/admin/categories', 'POST', { name });
-          await reload();
+          await load(); if (D.categories.length) openCats.add(D.categories[D.categories.length - 1].id); renderTab();
           break;
         }
         case 'savecard': await saveCard(card); await reload(); toast('Guardado', true); break;
@@ -467,6 +491,17 @@
       act(async () => { await api('/api/admin/gala', 'POST', { presentMode: e.target.checked }); await reload(); });
   });
 
+  root.addEventListener('toggle', (e) => { // recuerda qué premios están abiertos
+    const c = e.target.closest && e.target.closest('details.cat');
+    if (c) { const id = Number(c.dataset.cat); if (c.open) openCats.add(id); else openCats.delete(id); }
+  }, true);
+  document.addEventListener('keydown', (e) => { // 1-6: saltar de pestaña sin ratón (no mientras se escribe)
+    const t = e.target;
+    if (!loggedIn || e.ctrlKey || e.metaKey || e.altKey || (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable))) return;
+    const k = TABS[Number(e.key) - 1];
+    if (k) { tab = k[0]; LS.set('adm_tab', tab); shell(); window.scrollTo(0, 0); }
+  });
+
   // Foto: se reduce en el navegador (máx. 800px) para que cargue rápido en los móviles.
   async function shrink(file) {
     try {
@@ -493,8 +528,9 @@
     if (!loggedIn) return;
     try {
       await load();
+      renderHead();
       if (tab === 'cats' || tab === 'people') return; // no pisar ediciones en curso
-      if (tab === 'gala' && root.contains(document.activeElement) && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
+      if (root.contains(document.activeElement) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
       renderTab();
     } catch {}
   }
