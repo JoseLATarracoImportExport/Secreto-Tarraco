@@ -7,7 +7,7 @@
   const initials = (n) => n.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   const avatar = (n) => (n.photo ? `<img src="${esc(n.photo)}" alt="">` : `<span class="ini">${esc(initials(n.name))}</span>`);
 
-  let S = null, lastHtml = '', lastKind = '', offset = 0, ok = true, lastPresent = null, lastSec = null;
+  let S = null, lastHtml = '', lastSig = '', lastKind = '', offset = 0, ok = true, lastPresent = null, lastSec = null;
   const prevW = {}, prevV = {}, fired = new Set(), timerTotal = {};
 
   const TROPHY = `<span class="trophy-wrap"><svg class="trophy" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path pathLength="1" d="M36 14h48v30c0 17-11 30-24 30S36 61 36 44z"/><path pathLength="1" d="M36 22H20c0 18 7 29 20 32M84 22h16c0 18-7 29-20 32"/><path pathLength="1" d="M54 74h12v16H54zM40 90h40l5 16H35z"/></svg></span>`;
@@ -94,7 +94,8 @@
         <div class="bar"><i data-k="${cat.id}-${n.id}" data-w="${n.pct}" style="width:${prevW[cat.id + '-' + n.id] || 0}%"></i></div></div>
       <span class="big" data-k="${cat.id}-${n.id}" data-v="${n.votes}">${prevV[cat.id + '-' + n.id] ?? 0}</span></li>`;
     if (!win.length) return `<div class="sc reveal solo"><p class="kicker">Resultado · Ronda ${r.index} de ${r.total}</p><h1 class="metal">${esc(cat.name)}</h1><p class="none">Nadie ha votado en esta ronda</p></div>`;
-    return `<div class="sc reveal">
+    return `<div class="sc reveal susp">
+      <div class="sus" aria-hidden="true"><p class="kicker">Resultado · Ronda ${r.index} de ${r.total}</p><h2 class="metal sus-cat">${esc(cat.name)}</h2><div class="sus-q"><i></i><i></i><i></i><b>?</b></div><p class="sus-t">¿Quién se lleva el premio?</p></div>
       <section class="hero-win ${tie ? 'tie' : ''}"><span class="rays" aria-hidden="true"></span>
         <p class="kicker">Resultado · Ronda ${r.index} de ${r.total} · ${esc(cat.name)}</p>
         <p class="win-kicker">${tie ? '¡Empate!' : '¡Y el ganador es…!'}</p>
@@ -123,6 +124,8 @@
     else if (S.phase === 'round') { html = roundView(); kind = 'round' + S.round.category.id + ':' + S.round.endsAt; }
     else if (S.phase === 'locked') { html = lockedView(); kind = 'locked' + S.round.category.id; }
     else { html = revealView(); kind = 'reveal' + S.round.category.id; }
+    // Resultado: mientras no cambien los votos no se repinta (un repintado a mitad del suspense lo cortaría y enseñaría el ganador antes de tiempo)
+    if (kind.startsWith('reveal')) { const sig = kind + JSON.stringify(S.round.nominees.map((n) => [n.id, n.votes])); if (sig === lastSig) return; lastSig = sig; } else lastSig = '';
     if (html === lastHtml) return;
     lastHtml = html;
     app.innerHTML = html;
@@ -132,11 +135,11 @@
       if (kind === 'lobby') sfx('lobby');
       if (kind === 'final') { fired.add(kind); sfx('final'); confetti(220); later(() => say('Estos son los ganadores de los Tarraco Awards. Enhorabuena a todos.'), 1500); }
       else if (kind.startsWith('reveal') && S.round.winners.length && !fired.has(kind)) {
-        fired.add(kind); const epic = winnerMusic(); celebrate(epic ? 2550 : 0); // con la música épica, el golpe cae a los 3,0 s
+        fired.add(kind); winnerMusic(); celebrate(2550); // el suspense dura 3 s; la música (si suena) y el flash caen a los 3,0 s
         const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
         // locución de presentador: primero la frase, una pausa y después el nombre
         setTimeout(() => say(w.length > 1 ? '¡Empate!' : 'Y el ganador es…'), 700);
-        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', spoken(n.name)] : [spoken(n.name)]))), epic ? 3250 : 2900);
+        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', spoken(n.name)] : [spoken(n.name)]))), 3250);
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
         sfx(n ? 'nominee' : 'category');

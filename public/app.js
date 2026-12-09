@@ -12,7 +12,7 @@
   let voterId = LS.get('tarraco_voter') || '';
   const selected = {};          // categoría -> nominado elegido (aún sin confirmar)
   const editing = {};           // categoría -> true si el votante está cambiando su voto
-  let busy = false, lastHtml = '', lastKey = '', lastKind = '', apiOk = true, offset = 0, lastCat = null;
+  let busy = false, lastHtml = '', lastSig = '', lastKey = '', lastKind = '', apiOk = true, offset = 0, lastCat = null;
   const prevW = {}, prevV = {}, fired = new Set(), timerTotal = {};
 
   // ---------- red ----------
@@ -208,6 +208,7 @@
         <p class="win-stat"><b data-k="w${cat.id}" data-v="${win[0].votes}">${prevV['w' + cat.id] ?? 0}</b> ${plural(win[0].votes, 'voto', 'votos')} · ${win[0].pct} %${win.some((n) => n.id === r.voted) ? ' · <span class="you-w">¡Tu voto ha ganado!</span>' : ''}</p>
       </section>` : '<p class="win-kicker none">Nadie ha votado en esta ronda</p>';
     return `<div class="view rv ${win.length ? 'has-win' : ''}">
+      ${win.length ? `<div class="sus" aria-hidden="true"><p class="kicker">Resultado · Ronda ${r.index} de ${r.total}</p><h2 class="metal sus-cat">${esc(cat.name)}</h2><div class="sus-q"><i></i><i></i><i></i><b>?</b></div><p class="sus-t">¿Quién se lleva el premio?</p></div>` : ''}
       <header class="head"><div class="in"><p class="kicker">Resultado · Ronda ${r.index} de ${r.total}</p><h1 class="metal">${esc(cat.name)}</h1></div></header>
       <main class="in">${hero}
         <ul class="res">${(win.length ? rest : list).map(row).join('')}</ul>
@@ -245,6 +246,8 @@
       } else if (S.phase === 'locked') { html = lockedView(); kind = 'locked' + id; }
       else { html = revealView(); kind = 'reveal' + id; }
     }
+    // Resultado: mientras no cambien los votos no se repinta (un repintado a mitad del suspense lo cortaría y enseñaría el ganador antes de tiempo)
+    if (kind.startsWith('reveal')) { const sig = kind + JSON.stringify(S.round.nominees.map((n) => [n.id, n.votes])); if (sig === lastSig) return; lastSig = sig; } else lastSig = '';
     if (html === lastHtml) return;
     lastHtml = html;
     app.innerHTML = html;
@@ -316,11 +319,11 @@
     toastT = setTimeout(() => t.classList.remove('show'), 4500);
   }
 
-  function celebrateWin() {
-    try { navigator.vibrate && navigator.vibrate([60, 40, 60, 40, 140]); } catch {}
-    setTimeout(() => { const fl = document.createElement('div'); fl.className = 'flash'; document.body.appendChild(fl); setTimeout(() => fl.remove(), 1200); confetti(130); }, 450);
-    setTimeout(() => confetti(100), 1500);
-    setTimeout(() => confetti(70), 2700);
+  function celebrateWin() { // todo cae tras los 3 s de suspense (ver .sus en fan.css)
+    setTimeout(() => { try { navigator.vibrate && navigator.vibrate([60, 40, 60, 40, 140]); } catch {} }, 3000);
+    setTimeout(() => { const fl = document.createElement('div'); fl.className = 'flash'; document.body.appendChild(fl); setTimeout(() => fl.remove(), 1200); confetti(130); }, 3000);
+    setTimeout(() => confetti(100), 4500);
+    setTimeout(() => confetti(70), 5700);
   }
 
   function confetti(n = 80) {
