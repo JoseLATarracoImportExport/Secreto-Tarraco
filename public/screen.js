@@ -165,11 +165,11 @@
         const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
         // locución de presentador: primero la frase, una pausa y después el nombre
         setTimeout(() => say(w.length > 1 ? '¡Empate!' : 'Y el ganador es…'), 700);
-        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', spoken(n.name)] : [spoken(n.name)]))), 3250);
+        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', heard(n.name)] : [heard(n.name)]))), 3250);
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
         sfx(n ? 'nominee' : 'category');
-        if (n) later(() => say(spoken(n.name)), 350);
+        if (n) later(() => say(heard(n.name)), 350);
         else {
           const key = 'c' + r.category.id, d = r.category.description;
           ty = { key, n: 0, done: false }; setTimeout(() => finishTy(key), 25000); // por si la voz no llega a sonar
@@ -240,12 +240,7 @@
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch {} },
   };
-  const spoken = function (name) {
-  const n = String(name).trim(), parts = n.split(',').map((s) => s.trim());
-  // Varias personas ("Imma, Cristi, Melchor y Kelly"): todo con mayúscula, sin comillas y con 2+ comas o una "y" -> se lee entero
-  const group = parts.length > 1 && !/["“”()]/.test(n) && (parts.length > 2 || / y /.test(n)) && parts.every((p) => p && p.split(/\s+/).every((w) => w === 'y' || /^\p{Lu}/u.test(w)));
-  return group ? n : n.split(/[,(]/)[0].replace(/["“”]/g, '').trim() || n;
-}; // "Tomás, por…" se lee solo "Tomás"
+  const heard = (name) => String(name).replace(/["“”]/g, '').replace(/\s+/g, ' ').trim(); // el locutor dice el nombre entero, con su gracia (igual que voiceText en db.js)
   // Sin controles visibles: la voz (activar, elegir, probar) se maneja desde el panel de admin. Aquí solo se ejecuta lo que diga el servidor.
   // El navegador exige un clic en la página para poder hablar: basta un clic o una tecla en cualquier punto de /pantalla (el admin ve si ya está activa).
   let unlocked = false, lastTest = null, lastInfo = '', lastIntro = null, introEl = null, introState = 'ready', build = null, gate = null, lastSfxTest = null;

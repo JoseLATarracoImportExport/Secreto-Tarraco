@@ -68,19 +68,21 @@ ${TABLES.map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
 const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp3: 'audio/mpeg' };
 
 // ---------- Locutor: locuciones mp3 (hechas en ElevenLabs y subidas desde el admin) guardadas en la BD ----------
-// "Tomás, por…" se lee solo "Tomás"; un grupo ("Imma, Cristi, Melchor y Kelly") se lee entero. Misma regla que public/screen.js y public/admin.js.
+// Nombre de PERSONA (biblioteca y fotos): "Tomás, por…" -> "Tomás"; un grupo ("Imma, Cristi, Melchor y Kelly") se queda entero. Misma regla que public/admin.js. (Lo que dice el locutor es voiceText.)
 export const spoken = function (name) {
   const n = String(name).trim(), parts = n.split(',').map((s) => s.trim());
   // Varias personas ("Imma, Cristi, Melchor y Kelly"): todo con mayúscula, sin comillas y con 2+ comas o una "y" -> se lee entero
   const group = parts.length > 1 && !/["“”()]/.test(n) && (parts.length > 2 || / y /.test(n)) && parts.every((p) => p && p.split(/\s+/).every((w) => w === 'y' || /^\p{Lu}/u.test(w)));
   return group ? n : n.split(/[,(]/)[0].replace(/["“”]/g, '').trim() || n;
 };
+// Lo que dice el locutor de un nominado: el texto completo ("Adela, por barranquismo sin cuerda"), sin comillas. Misma regla que public/screen.js (heard).
+export const voiceText = (name) => String(name).replace(/["“”]/g, '').replace(/\s+/g, ' ').trim();
 const FIXED_LINES = ['Abierta la votación.', 'Y el ganador es…', '¡Empate!', 'y', 'Estos son los ganadores de los Tarraco Awards. Enhorabuena a todos.'];
 const clipName = (text) => 'v-' + crypto.createHash('sha1').update(text).digest('hex').slice(0, 24) + '.mp3';
 // Frases que necesita la gala: premios, nombres de nominados y frases fijas
 const scriptOf = (cats, noms) => [...new Set([
   ...cats.filter((c) => c.active).flatMap((c) => [c.name, c.description].filter(Boolean)), // título y texto del premio
-  ...noms.filter((n) => cats.some((c) => c.active && c.id === n.category_id)).map((n) => spoken(n.name)),
+  ...noms.filter((n) => cats.some((c) => c.active && c.id === n.category_id)).map((n) => voiceText(n.name)), // el nombre entero, con su gracia
   ...FIXED_LINES,
 ])];
 const clean = (s, max) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);

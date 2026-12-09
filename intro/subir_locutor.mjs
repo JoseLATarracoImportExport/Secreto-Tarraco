@@ -1,6 +1,6 @@
 // Sube a la gala las grabaciones del locutor (mp3) de una carpeta.
-// Cada archivo se llama con el número de intro/frases_locutor.txt (02.mp3, 04.mp3…). El texto se busca ahí y se comprueba que el servidor
-// lo usa (premio/nombre existente); se sube por texto, así que no depende de la numeración del admin.
+// Cada archivo se llama con el número de su frase (02.mp3, 33.mp3…), el mismo que tiene en el admin ("Descargar lista de frases" / "Solo las que faltan").
+// El número se traduce a texto con la lista del propio servidor, así que siempre coincide con el admin.
 // Uso (PowerShell):   $env:ADMIN_PASSWORD='tu-contraseña'; node intro/subir_locutor.mjs "C:\ruta\carpeta" [https://tarraco-awards.onrender.com]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,10 +11,6 @@ const pw = process.env.ADMIN_PASSWORD;
 if (!dir || !pw) { console.error('Uso: $env:ADMIN_PASSWORD=\'…\'; node intro/subir_locutor.mjs "<carpeta>" [url]'); process.exit(1); }
 const BASE = (urlArg || 'https://tarraco-awards.onrender.com').replace(/\/$/, '');
 const here = path.dirname(fileURLToPath(import.meta.url));
-
-// número -> texto (de la lista que se pasó al locutor)
-const frases = new Map(fs.readFileSync(path.join(here, 'frases_locutor.txt'), 'utf8').split(/\r?\n/).filter(Boolean)
-  .map((l) => { const m = l.match(/^(\d+)\.\s(.*)$/); return [Number(m[1]), m[2]]; }));
 
 let cookie = '';
 const call = async (method, url, body, raw) => {
@@ -27,13 +23,14 @@ const login = await call('POST', '/api/admin/login', { password: pw });
 if (login.status !== 200) { console.error('Contraseña incorrecta o servidor no disponible (' + login.status + ').'); process.exit(1); }
 const ov = await call('GET', '/api/admin/overview');
 const server = new Map(ov.data.voiceClips.lines.map((l) => [l.text, l.ready]));
+const frases = new Map(ov.data.voiceClips.lines.map((l, i) => [i + 1, l.text])); // número -> texto, igual que en el admin
 
 const files = fs.readdirSync(dir).filter((f) => /^\d+.*\.mp3$/i.test(f)).sort((a, b) => parseInt(a) - parseInt(b));
 if (!files.length) { console.error('No hay archivos NN.mp3 en ' + dir); process.exit(1); }
 let ok = 0; const bad = [];
 for (const f of files) {
   const text = frases.get(parseInt(f, 10));
-  if (!text) { bad.push(f + ': número sin frase en la lista'); continue; }
+  if (!text) { bad.push(f + ': ese número no existe en la lista del servidor (hay ' + frases.size + ' frases)'); continue; }
   if (!server.has(text)) { bad.push(f + ': el servidor no tiene esa frase (¿cambiaste el premio o el nombre?) → ' + text.slice(0, 50)); continue; }
   const r = await call('POST', '/api/admin/voice/clip?t=' + encodeURIComponent(text), null, fs.readFileSync(path.join(dir, f)));
   if (r.status === 200) { ok++; console.log('OK  ' + f + '  ' + text.slice(0, 60)); } else bad.push(f + ': ' + (r.data.error || r.status));

@@ -1,31 +1,164 @@
-﻿AUDIOS QUE FALTAN: NOMBRES DE GRUPO (2 audios)
+﻿AUDIOS NUEVOS: EL LOCUTOR AHORA DICE LA FRASE ENTERA DE CADA NOMINADO (21 audios)
 
-Estos dos nominados son varias personas y el locutor ahora los dice ENTEROS (antes solo decia "Imma" y "Jordi").
-EL NOMBRE DE CADA ARCHIVO ES SOLO EL NUMERO + .mp3
+Antes solo decia el nombre ("Adela"); ahora dice todo ("Adela, por barranquismo sin cuerda"). Los nombres sueltos que ya tienes siguen valiendo.
+EL NOMBRE DE CADA ARCHIVO ES EL NUMERO + .mp3
 
 1) NOMBRES (copia y pega):
-
+34.mp3
+35.mp3
+36.mp3
+39.mp3
+40.mp3
+42.mp3
+43.mp3
+49.mp3
+50.mp3
+53.mp3
+55.mp3
+56.mp3
+57.mp3
+60.mp3
+61.mp3
+64.mp3
+65.mp3
 66.mp3
 67.mp3
+70.mp3
+71.mp3
 
-2) DONDE PONERLOS (la misma carpeta de siempre):
+2) DONDE PONERLOS:
 
 C:\Users\Yeray\Downloads\07_Audio\Tarraco Awards\Texto_Preguntas
 
 3) EL TEXTO QUE HAY QUE LEER EN CADA AUDIO (copia solo la linea de TEXTO):
 
-========================================================================
+============================================================
 
-ARCHIVO:  66.mp3   (premio: Una y nos vamos… Awards)
+ARCHIVO:  34.mp3
+TEXTO:
+Rafa, chico para todo
+
+------------------------------------------------------------
+
+ARCHIVO:  35.mp3
+TEXTO:
+Sebas, por trabajar os hará libres
+
+------------------------------------------------------------
+
+ARCHIVO:  36.mp3
+TEXTO:
+Jonatan, el semidiós
+
+------------------------------------------------------------
+
+ARCHIVO:  39.mp3
+TEXTO:
+Nuria J., por Sergio Dalma
+
+------------------------------------------------------------
+
+ARCHIVO:  40.mp3
+TEXTO:
+Amine, se sabe
+
+------------------------------------------------------------
+
+ARCHIVO:  42.mp3
+TEXTO:
+Abdel, por tititata
+
+------------------------------------------------------------
+
+ARCHIVO:  43.mp3
+TEXTO:
+Jonatan, por Permíteme saber
+
+------------------------------------------------------------
+
+ARCHIVO:  49.mp3
+TEXTO:
+Tomas, Hola, bon dia, hi ha 200 camions de Procter
+
+------------------------------------------------------------
+
+ARCHIVO:  50.mp3
+TEXTO:
+Jordi, ya tú sabe
+
+------------------------------------------------------------
+
+ARCHIVO:  53.mp3
+TEXTO:
+Jordi, por Superestrella
+
+------------------------------------------------------------
+
+ARCHIVO:  55.mp3
+TEXTO:
+David, por el d'esto
+
+------------------------------------------------------------
+
+ARCHIVO:  56.mp3
+TEXTO:
+Susana, por Grache
+
+------------------------------------------------------------
+
+ARCHIVO:  57.mp3
 TEXTO:
 Imma, Cristi, Melchor y Kelly
 
-------------------------------------------------------------------------
+------------------------------------------------------------
 
-ARCHIVO:  67.mp3   (premio: Una y nos vamos… Awards)
+ARCHIVO:  60.mp3
+TEXTO:
+Laura, Navision es mío
+
+------------------------------------------------------------
+
+ARCHIVO:  61.mp3
+TEXTO:
+Susana, por sus Holiii y Grache
+
+------------------------------------------------------------
+
+ARCHIVO:  64.mp3
+TEXTO:
+Adela, por barranquismo sin cuerda
+
+------------------------------------------------------------
+
+ARCHIVO:  65.mp3
+TEXTO:
+Melchor, yo llego a menos 3
+
+------------------------------------------------------------
+
+ARCHIVO:  66.mp3
+TEXTO:
+Viresh, por good good good
+
+------------------------------------------------------------
+
+ARCHIVO:  67.mp3
+TEXTO:
+Abdel, por Ala Madrid
+
+------------------------------------------------------------
+
+ARCHIVO:  70.mp3
+TEXTO:
+Nuria M., salvo error
+
+------------------------------------------------------------
+
+ARCHIVO:  71.mp3
 TEXTO:
 Jordi, Jaume, Ges y Ven
 
-------------------------------------------------------------------------
+------------------------------------------------------------
 
-Subirlos: igual que antes, con intro/subir_locutor.mjs (solo sube los que faltan) o desde el admin > Pantalla > Subir mp3...
+IMPORTANTE: el numero es el de la lista del admin. Despues de subir la nueva version, en el admin (Pantalla > Locutor profesional)
+pulsa "Solo las que faltan": te baja la lista exacta de lo que falta con su numero. Si algun numero no coincide con este archivo, manda ese.

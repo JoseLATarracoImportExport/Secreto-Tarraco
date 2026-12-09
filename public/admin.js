@@ -222,7 +222,7 @@
         <p class="muted">Suenan solo en la pantalla grande: conexiones al QR, presentación de cada premio y nominado, apertura de la votación, cuenta atrás (últimos 5 s), votos que entran, cierre, ganador y final. Si la voz está activa, los efectos suenan justo antes de que hable. "Probar efectos" hace sonar la apertura y el ganador.</p></div>
       <div class="card"><h3>Locutor profesional (mp3 propios)</h3>
         <p class="muted"><b>${c.ready}/${c.need}</b> locuciones subidas. Si falta alguna, esa frase no suena.</p>
-        <div class="btns"><button class="btn sm" data-a="cliplist">1 · Descargar lista de frases</button><button class="btn sm go" data-a="clippick">2 · Subir mp3…</button></div>
+        <div class="btns"><button class="btn sm" data-a="cliplist">1 · Descargar lista de frases</button>${c.ready < c.need ? '<button class="btn sm" data-a="cliplistmissing">Solo las que faltan</button>' : ''}<button class="btn sm go" data-a="clippick">2 · Subir mp3…</button></div>
         <div id="clipprog">${clipProg()}</div>
         <details class="help"><summary>Cómo se hace y ver las ${c.need} frases</summary>
           <p class="muted">Crea cada frase en ElevenLabs, descarga el mp3 y renómbralo con su número (<b>01.mp3</b>, <b>02.mp3</b>…). Súbelos todos juntos. Si cambias premios o nombres, descarga la lista otra vez y sube solo las nuevas.</p>
@@ -434,6 +434,15 @@
           break;
         }
         case 'clippick': clipInput.click(); break;
+        case 'cliplistmissing': { // solo lo que falta, con el nombre de archivo que hay que ponerle a cada audio
+          const falta = D.voiceClips.lines.map((l, i) => ({ n: String(i + 1).padStart(2, '0'), text: l.text, ready: l.ready })).filter((l) => !l.ready);
+          const txt = [`AUDIOS QUE FALTAN (${falta.length})`, '', 'Cada audio se guarda con el numero de su frase + .mp3 (por ejemplo 33.mp3).', '', 'NOMBRES DE ARCHIVO:', '', ...falta.map((l) => l.n + '.mp3'), '', '='.repeat(60), '',
+            ...falta.flatMap((l) => [`ARCHIVO:  ${l.n}.mp3`, 'TEXTO:', l.text, '', '-'.repeat(60), ''])].join('\r\n');
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob(['\ufeff' + txt], { type: 'text/plain;charset=utf-8' }));
+          a.download = 'frases-que-faltan.txt'; a.click();
+          break;
+        }
         case 'cliplist': {
           const txt = D.voiceClips.lines.map((l, i) => String(i + 1).padStart(2, '0') + ' | ' + l.text).join('\r\n');
           const a = document.createElement('a');
