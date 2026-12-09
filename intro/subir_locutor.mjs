@@ -31,7 +31,9 @@ const frases = listaFile // número -> texto: de un archivo "NN. texto" o, por d
   ? new Map(fs.readFileSync(listaFile, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => { const m = l.match(/^(\d+)\.\s(.*)$/); return [Number(m[1]), m[2]]; }))
   : new Map(ov.data.voiceClips.lines.map((l, i) => [i + 1, l.text]));
 
-const files = fs.readdirSync(dir).filter((f) => /^\d+.*\.mp3$/i.test(f)).sort((a, b) => parseInt(a) - parseInt(b));
+// Solo archivos sueltos de ESA carpeta: no entra en subcarpetas (que pueden tener otros mp3 con números repetidos).
+const files = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isFile() && /^\d+.*\.mp3$/i.test(d.name)).map((d) => d.name).sort((a, b) => parseInt(a) - parseInt(b));
+console.log(`Carpeta ${dir}: ${files.length} archivos .mp3 sueltos (las subcarpetas no se tocan).`);
 if (!files.length) { console.error('No hay archivos NN.mp3 en ' + dir); process.exit(1); }
 let ok = 0; const bad = [];
 for (const f of files) {
