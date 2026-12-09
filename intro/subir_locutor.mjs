@@ -1,0 +1,45 @@
+// Sube a la gala las grabaciones del locutor (mp3) de una carpeta.
+// Cada archivo se llama con el número de intro/frases_locutor.txt (02.mp3, 04.mp3…). El texto se busca ahí y se comprueba que el servidor
+// lo usa (premio/nombre existente); se sube por texto, así que no depende de la numeración del admin.
+// Uso (PowerShell):   $env:ADMIN_PASSWORD='tu-contraseña'; node intro/subir_locutor.mjs "C:\ruta\carpeta" [https://tarraco-awards.onrender.com]
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const [dir, urlArg] = process.argv.slice(2);
+const pw = process.env.ADMIN_PASSWORD;
+if (!dir || !pw) { console.error('Uso: $env:ADMIN_PASSWORD=\'…\'; node intro/subir_locutor.mjs "<carpeta>" [url]'); process.exit(1); }
+const BASE = (urlArg || 'https://tarraco-awards.onrender.com').replace(/\/$/, '');
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+// número -> texto (de la lista que se pasó al locutor)
+const frases = new Map(fs.readFileSync(path.join(here, 'frases_locutor.txt'), 'utf8').split(/\r?\n/).filter(Boolean)
+  .map((l) => { const m = l.match(/^(\d+)\.\s(.*)$/); return [Number(m[1]), m[2]]; }));
+
+let cookie = '';
+const call = async (method, url, body, raw) => {
+  const r = await fetch(BASE + url, { method, headers: { ...(raw ? {} : { 'content-type': 'application/json' }), cookie }, body: raw ? raw : body ? JSON.stringify(body) : undefined });
+  const sc = r.headers.getSetCookie?.() || []; if (sc.length) cookie = sc.map((c) => c.split(';')[0]).join('; ');
+  return { status: r.status, data: await r.json().catch(() => ({})) };
+};
+
+const login = await call('POST', '/api/admin/login', { password: pw });
+if (login.status !== 200) { console.error('Contraseña incorrecta o servidor no disponible (' + login.status + ').'); process.exit(1); }
+const ov = await call('GET', '/api/admin/overview');
+const server = new Map(ov.data.voiceClips.lines.map((l) => [l.text, l.ready]));
+
+const files = fs.readdirSync(dir).filter((f) => /^\d+\.mp3$/i.test(f)).sort((a, b) => parseInt(a) - parseInt(b));
+if (!files.length) { console.error('No hay archivos NN.mp3 en ' + dir); process.exit(1); }
+let ok = 0; const bad = [];
+for (const f of files) {
+  const text = frases.get(parseInt(f, 10));
+  if (!text) { bad.push(f + ': número sin frase en la lista'); continue; }
+  if (!server.has(text)) { bad.push(f + ': el servidor no tiene esa frase (¿cambiaste el premio o el nombre?) → ' + text.slice(0, 50)); continue; }
+  const r = await call('POST', '/api/admin/voice/clip?t=' + encodeURIComponent(text), null, fs.readFileSync(path.join(dir, f)));
+  if (r.status === 200) { ok++; console.log('OK  ' + f + '  ' + text.slice(0, 60)); } else bad.push(f + ': ' + (r.data.error || r.status));
+}
+const after = (await call('GET', '/api/admin/overview')).data.voiceClips;
+console.log(`\n${ok} subidas, ${bad.length} con problema. Ahora el servidor tiene ${after.ready} de ${after.need} frases con audio.`);
+if (bad.length) console.log('Problemas:\n - ' + bad.join('\n - '));
+const falta = after.lines.filter((l) => !l.ready).map((l) => l.text);
+if (falta.length) console.log('\nTodavía sin audio (' + falta.length + '):\n - ' + falta.map((t) => t.slice(0, 70)).join('\n - '));
