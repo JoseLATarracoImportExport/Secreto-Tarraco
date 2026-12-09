@@ -6,7 +6,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const [dir, urlArg] = process.argv.slice(2);
+// Opciones: --prueba (solo enseña a qué frase iría cada archivo, sin subir nada) y --lista <archivo> (numera con ese archivo "NN. texto" en vez de con el servidor).
+const args = process.argv.slice(2);
+const PRUEBA = args.includes('--prueba'); if (PRUEBA) args.splice(args.indexOf('--prueba'), 1);
+const li = args.indexOf('--lista'); const listaFile = li >= 0 ? args.splice(li, 2)[1] : null;
+const [dir, urlArg] = args;
 const pw = process.env.ADMIN_PASSWORD;
 if (!dir || !pw) { console.error('Uso: $env:ADMIN_PASSWORD=\'…\'; node intro/subir_locutor.mjs "<carpeta>" [url]'); process.exit(1); }
 const BASE = (urlArg || 'https://tarraco-awards.onrender.com').replace(/\/$/, '');
@@ -23,7 +27,9 @@ const login = await call('POST', '/api/admin/login', { password: pw });
 if (login.status !== 200) { console.error('Contraseña incorrecta o servidor no disponible (' + login.status + ').'); process.exit(1); }
 const ov = await call('GET', '/api/admin/overview');
 const server = new Map(ov.data.voiceClips.lines.map((l) => [l.text, l.ready]));
-const frases = new Map(ov.data.voiceClips.lines.map((l, i) => [i + 1, l.text])); // número -> texto, igual que en el admin
+const frases = listaFile // número -> texto: de un archivo "NN. texto" o, por defecto, de la lista del servidor (igual que en el admin)
+  ? new Map(fs.readFileSync(listaFile, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => { const m = l.match(/^(\d+)\.\s(.*)$/); return [Number(m[1]), m[2]]; }))
+  : new Map(ov.data.voiceClips.lines.map((l, i) => [i + 1, l.text]));
 
 const files = fs.readdirSync(dir).filter((f) => /^\d+.*\.mp3$/i.test(f)).sort((a, b) => parseInt(a) - parseInt(b));
 if (!files.length) { console.error('No hay archivos NN.mp3 en ' + dir); process.exit(1); }
@@ -32,6 +38,7 @@ for (const f of files) {
   const text = frases.get(parseInt(f, 10));
   if (!text) { bad.push(f + ': ese número no existe en la lista del servidor (hay ' + frases.size + ' frases)'); continue; }
   if (!server.has(text)) { bad.push(f + ': el servidor no tiene esa frase (¿cambiaste el premio o el nombre?) → ' + text.slice(0, 50)); continue; }
+  if (PRUEBA) { console.log('[prueba] ' + f + '  ->  ' + text.slice(0, 70)); continue; }
   const r = await call('POST', '/api/admin/voice/clip?t=' + encodeURIComponent(text), null, fs.readFileSync(path.join(dir, f)));
   if (r.status === 200) { ok++; console.log('OK  ' + f + '  ' + text.slice(0, 60)); } else bad.push(f + ': ' + (r.data.error || r.status));
 }

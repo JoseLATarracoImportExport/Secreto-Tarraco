@@ -1,0 +1,78 @@
+AUDIOS QUE HAY QUE REHACER (9 audios)
+
+Por un error de numeracion, estos 9 textos tienen ahora puesto el audio de OTRA frase. Hay que generarlos otra vez.
+El nombre de cada archivo es el numero que tiene la frase en el ADMIN de la gala (no el de las listas antiguas).
+
+1) NOMBRES DE ARCHIVO (copia y pega):
+
+36.mp3
+40.mp3
+43.mp3
+50.mp3
+53.mp3
+57.mp3
+61.mp3
+67.mp3
+71.mp3
+
+2) DONDE PONERLOS: en una carpeta NUEVA, solo con estos 9 (para no mezclarlos con los otros):
+
+C:\Users\Yeray\Downloads\07_Audio\Reparar
+
+3) EL TEXTO QUE HAY QUE LEER EN CADA AUDIO (copia solo la linea de TEXTO):
+
+============================================================
+
+ARCHIVO:  36.mp3
+TEXTO:
+Manuel
+
+------------------------------------------------------------
+
+ARCHIVO:  40.mp3
+TEXTO:
+Abdel
+
+------------------------------------------------------------
+
+ARCHIVO:  43.mp3
+TEXTO:
+Alejandro
+
+------------------------------------------------------------
+
+ARCHIVO:  50.mp3
+TEXTO:
+Ramon
+
+------------------------------------------------------------
+
+ARCHIVO:  53.mp3
+TEXTO:
+Julio
+
+------------------------------------------------------------
+
+ARCHIVO:  57.mp3
+TEXTO:
+Sun
+
+------------------------------------------------------------
+
+ARCHIVO:  61.mp3
+TEXTO:
+Melchor y su razón
+
+------------------------------------------------------------
+
+ARCHIVO:  67.mp3
+TEXTO:
+Rafa
+
+------------------------------------------------------------
+
+ARCHIVO:  71.mp3
+TEXTO:
+Tomas, hi ha 200 camions de procter quan vols que te’ls posi
+
+------------------------------------------------------------
