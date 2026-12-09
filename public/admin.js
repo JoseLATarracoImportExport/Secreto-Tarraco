@@ -106,6 +106,7 @@
     renderHead();
     if (!TABS.some(([k]) => k === tab)) tab = 'gala';
     $('#body').innerHTML = { gala: galaView, screen: screenView, cats: catsView, people: peopleView, results: resultsView, tools: toolsView }[tab]();
+    document.querySelectorAll('details.help').forEach((h, i) => { if (openHelp.has(tab + ':' + i)) h.open = true; }); // el redibujado no los cierra
   }
 
   // Filas de nominados con barras y controles para "trucar" el resultado: ajustar votos o dejar a uno como ganador. El ajuste se suma a los votos reales y se ve en vivo.
@@ -123,6 +124,7 @@
   const OPEN = ['present', 'round', 'locked', 'reveal'];
   const TABS = [['gala', 'Control'], ['screen', 'Pantalla'], ['cats', 'Premios'], ['people', 'Personas'], ['results', 'Resultados'], ['tools', 'Ajustes']];
   const openCats = new Set(); // premios desplegados (se recuerda entre redibujados)
+  const openHelp = new Set(); // desplegables de ayuda abiertos ("pestaña:posición")
   const dot = (k) => `<i class="dot ${k}"></i>`;
   const screenStatus = () => !D.screen ? ['bad', 'Sin conexión', 'Abre /pantalla en el PC del proyector (mejor con Microsoft Edge: trae voces naturales).']
     : !D.screen.unlocked ? ['warn', 'Falta un clic', 'Haz un clic (o pulsa una tecla) sobre /pantalla: sin él el navegador no deja sonar ni la voz ni el vídeo.']
@@ -611,6 +613,8 @@
   root.addEventListener('toggle', (e) => { // recuerda qué premios están abiertos
     const c = e.target.closest && e.target.closest('details.cat');
     if (c) { const id = Number(c.dataset.cat); if (c.open) openCats.add(id); else openCats.delete(id); }
+    const h = e.target.matches && e.target.matches('details.help') ? e.target : null; // desplegables de ayuda: recuerda cuáles están abiertos
+    if (h) { const k = tab + ':' + [...document.querySelectorAll('details.help')].indexOf(h); if (h.open) openHelp.add(k); else openHelp.delete(k); }
   }, true);
   document.addEventListener('keydown', (e) => { // 1-6: saltar de pestaña sin ratón (no mientras se escribe)
     const t = e.target;
