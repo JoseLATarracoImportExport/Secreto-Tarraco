@@ -219,9 +219,9 @@ body.fan ::selection{background:var(--teal);color:#fff}
 .enter .win-kicker{animation:up .6s calc(var(--d,0s) + .1s) backwards}
 .win-kicker.none{padding:26px 0 10px;text-align:center;font-size:1.05rem}
 .win-pics{display:flex;justify-content:center;gap:14px;margin:26px 0 4px}
-.wp{position:relative;width:min(30vw,18svh,140px);aspect-ratio:4/5}
+.wp{position:relative;width:min(52vw,27svh,220px);aspect-ratio:4/5}
 .enter .wp{animation:winpop .9s calc(var(--d,0s) + .5s) cubic-bezier(.2,1.6,.4,1) backwards}
-.tie .wp{width:min(28vw,17svh,120px)}
+.tie .wp{width:min(40vw,21svh,170px)}
 .wp .pic{display:block;width:100%;height:100%;border-radius:18px;overflow:hidden;background:var(--teal-dark);box-shadow:0 0 0 3px #fff,0 0 0 7px var(--teal),0 0 56px 14px rgba(126,211,220,.75)}
 .wp .pic img{width:100%;height:100%;object-fit:cover;display:block}
 .wp .crown{position:absolute;left:50%;top:-26px;transform:translateX(-50%);z-index:2;color:#fff;line-height:0;filter:drop-shadow(0 0 10px rgba(126,211,220,.95))}

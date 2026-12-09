@@ -53,11 +53,11 @@ body.scr{font-size:1rem}
 .scr .reveal .hero-win{flex:0 1 52%;display:flex;flex-direction:column;align-items:center;text-align:center}
 .scr .reveal .hero-win .rays{width:120vmin;height:120vmin;margin:-60vmin 0 0 -60vmin;top:50%}
 .scr .reveal .win-kicker{font-size:1.5rem}
-.scr .reveal .win-pics{margin:5vmin 0 2vmin;gap:3vmin}
-.scr .reveal .wp{width:min(26vmin,20vw)}
-.scr .reveal .tie .wp{width:min(22vmin,17vw)}
-.scr .reveal .wp .crown svg{width:9vmin;height:auto}
-.scr .reveal .wp .crown{top:-7vmin}
+.scr .reveal .win-pics{margin:9.5vmin 0 1.5vmin;gap:3vmin}
+.scr .reveal .wp{width:min(34vmin,25vw)}
+.scr .reveal .tie .wp{width:min(28vmin,21vw)}
+.scr .reveal .wp .crown svg{width:11vmin;height:auto}
+.scr .reveal .wp .crown{top:-8.5vmin}
 .scr .reveal .win-name{font-size:clamp(3rem,9vmin,8rem);margin:3vmin 0 1vmin}
 .scr .reveal .win-stat{font-size:1.9rem}
 .scr .reveal .win-stat b{font-size:3.4rem}
