@@ -30,7 +30,9 @@ body.admin .rrow{border-radius:var(--r)}
 .dot.ok{background:#3ddc97}.dot.warn{background:#f2b53d}.dot.bad{background:#ff6b5b}
 .card .dot.ok{background:var(--ok)}.card .dot.warn{background:var(--warn)}.card .dot.bad{background:var(--bad)}
 .card .dot{margin-right:8px}
-@media(max-width:1100px){.abar-in{flex-wrap:wrap;gap:6px 12px;padding-top:8px;padding-bottom:6px}.abar-in .hright{margin-left:auto}.tabs{order:3;flex:1 0 100%}.tab kbd{display:none}}
+/* Las seis pestañas (711 px) más marca y estado no caben en una fila a ningún ancho (el contenedor mide como mucho 1240 px): marca y estado arriba, pestañas en su fila */
+.abar-in{flex-wrap:wrap;gap:6px 12px;padding-top:8px;padding-bottom:6px}.abar-in .hright{margin-left:auto}.tabs{order:3;flex:1 0 100%}
+@media(max-width:1100px){.tab kbd{display:none}}
 @media(max-width:520px){.abar .brand b{display:none}.pill span:nth-of-type(2){display:none}}
 
 /* Disposición */
