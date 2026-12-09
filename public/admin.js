@@ -263,7 +263,12 @@
         </div></details>`).join('') || '<p class="muted">Aún no hay categorías.</p>'}`;
   }
 
-  const spk = (name) => String(name).split(/[,(]/)[0].replace(/["“”]/g, '').trim() || String(name); // "Adela, por…" -> "Adela"
+  const spk = function (name) {
+  const n = String(name).trim(), parts = n.split(',').map((s) => s.trim());
+  // Varias personas ("Imma, Cristi, Melchor y Kelly"): todo con mayúscula, sin comillas y con 2+ comas o una "y" -> se lee entero
+  const group = parts.length > 1 && !/["“”()]/.test(n) && (parts.length > 2 || / y /.test(n)) && parts.every((p) => p && p.split(/\s+/).every((w) => w === 'y' || /^\p{Lu}/u.test(w)));
+  return group ? n : n.split(/[,(]/)[0].replace(/["“”]/g, '').trim() || n;
+}; // "Adela, por…" -> "Adela"
   // ---------- Fotos de las personas: KPI de quién no tiene foto + subida en lote por nombre ----------
   const nk = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   // "Melchor y su razón" (nombre seguido de palabra en minúscula) es Melchor. "Jordi Dalmau", "Nuria J." o "La mesa de Nuria" cuentan como personas aparte.
@@ -281,6 +286,7 @@
     for (const n of noms) { const o = personOf(n.name, known), e = get(o.k, o.name); e.noms.push(n); if (n.photo) e.photo = true; }
     return [...m.values()].sort((x, y) => x.name.localeCompare(y.name, 'es'));
   }
+  const resSel = new Set(); // premios marcados en Resultados para el reinicio masivo
   let pup = null, phKey = null; // pup: progreso de la subida; phKey: persona concreta cuando se pulsa su nombre
   const photoProg = () => !pup ? '' : `<progress max="${pup.total}" value="${pup.done}" style="width:100%;height:18px"></progress>
     <div class="muted">${pup.done < pup.total ? `Subiendo ${pup.done + 1} de ${pup.total}: ${esc(pup.cur)}…` : `Terminado: ${pup.ok} de ${pup.total} fotos puestas.`}${pup.bad.length ? `<br>⚠️ Sin coincidencia o con error: ${pup.bad.map(esc).join(', ')}` : ''}</div>`;
@@ -337,12 +343,17 @@
             <button class="btn sm danger" data-a="delp">Eliminar</button></div></div>`).join('') || '<p class="muted">Todavía no hay personas guardadas. Añádelas aquí o con "Guardar en biblioteca" desde un nominado.</p>'}</div>`;
   }
 
+  const rsLabel = () => resSel.size ? `Reiniciar ${resSel.size} seleccionado${resSel.size === 1 ? '' : 's'}` : 'Reiniciar seleccionados';
   function resultsView() {
     return `<div class="stats"><div class="stat"><b>${D.totalVotes}</b><span>Votos totales</span></div>
       <div class="stat"><b>${D.voters}</b><span>Participantes</span></div>
       <div class="stat"><b>${D.categories.length}</b><span>Categorías</span></div></div>
+      <div class="card cadm"><h3>Reinicio masivo</h3>
+        <p class="muted">Marca los premios cuyos votos quieras borrar y pulsa el botón (se guarda una copia antes). Las casillas están en cada premio, aquí abajo.</p>
+        <div class="btns"><button class="btn sm" data-a="rsall">Marcar todos</button><button class="btn sm" data-a="rsnone">Quitar marcas</button>
+          <button class="btn danger" data-a="resetsel" id="rsbtn">${rsLabel()}</button></div></div>
       <details class="help"><summary>Ajustar el resultado</summary><p class="muted">"Hacer ganador" reparte los votos como si hubiera votado todo el mundo (tantos como móviles conectados), dejando a ese nominado claramente primero; cada vez que lo pulsas sale un reparto algo distinto. Además cada nominado tiene ajuste de votos (±1). Se nota al instante en la pantalla y en los móviles, también con el resultado ya revelado. "Reiniciar categoría" quita los ajustes.</p></details>
-      ${D.categories.map((c) => `<div class="card cadm" data-cat="${c.id}"><div class="top" style="margin:0 0 6px"><h3 style="margin:0">${esc(c.name)} <span class="muted">· ${c.total} votos${c.total !== c.real ? ` (${c.real} reales)` : ''}${c.active ? '' : ' · oculta'}</span></h3>
+      ${D.categories.map((c) => `<div class="card cadm" data-cat="${c.id}"><div class="top" style="margin:0 0 6px"><div style="display:flex;align-items:center;gap:10px;min-width:0"><label class="chk" style="margin:0 8px 0 0" title="Marcar para el reinicio masivo"><input type="checkbox" data-a="rsel" data-cid="${c.id}" aria-label="Marcar ${esc(c.name)}" ${resSel.has(c.id) ? 'checked' : ''}></label><h3 style="margin:0">${esc(c.name)} <span class="muted">· ${c.total} votos${c.total !== c.real ? ` (${c.real} reales)` : ''}${c.active ? '' : ' · oculta'}</span></h3></div>
           <button class="btn sm danger" data-a="resetcat">Reiniciar categoría</button></div>${nomRows(c)}</div>`).join('')}`;
   }
 
@@ -544,6 +555,19 @@
           toast('Categoría reiniciada', true);
           break;
         }
+        case 'rsall': D.categories.forEach((c) => resSel.add(c.id)); renderTab(); break;
+        case 'rsnone': resSel.clear(); renderTab(); break;
+        case 'resetsel': {
+          const sel = D.categories.filter((c) => resSel.has(c.id));
+          if (!sel.length) return toast('Marca al menos un premio (casilla a la izquierda de cada premio).');
+          const votes = sel.reduce((s, c) => s + c.total, 0);
+          const lista = sel.map((c) => '· ' + c.name).join('\n');
+          if (prompt(`Vas a borrar ${votes} votos de ${sel.length} premio(s):\n${lista}\nEscribe REINICIAR para confirmar:`) !== 'REINICIAR') return toast('Cancelado');
+          await api('/api/admin/reset', 'POST', { confirm: 'REINICIAR', categoryIds: sel.map((c) => c.id) });
+          resSel.clear(); await reload();
+          toast(`${sel.length} premio(s) reiniciados`, true);
+          break;
+        }
         case 'resetall':
           if (prompt(`Vas a borrar los ${D.totalVotes} votos de TODAS las categorías.\nEscribe REINICIAR para confirmar:`) !== 'REINICIAR') return toast('Cancelado');
           await api('/api/admin/reset', 'POST', { confirm: 'REINICIAR' });
@@ -556,6 +580,11 @@
   });
   root.addEventListener('input', (e) => { if (e.target.dataset.a === 'musicvol') e.target.closest('.vrow').lastElementChild.textContent = e.target.value > 0 ? e.target.value + '%' : 'sin música'; });
   root.addEventListener('change', (e) => {
+    if (e.target.dataset.a === 'rsel') {
+      const id = Number(e.target.dataset.cid);
+      if (e.target.checked) resSel.add(id); else resSel.delete(id);
+      const b = $('#rsbtn'); if (b) b.textContent = rsLabel();
+    }
     if (e.target.dataset.a === 'allowchange')
       act(async () => { await api('/api/admin/gala', 'POST', { allowChange: e.target.checked }); await reload(); });
     if (e.target.dataset.a === 'voiceon')

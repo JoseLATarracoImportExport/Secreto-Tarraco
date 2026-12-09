@@ -68,8 +68,13 @@ ${TABLES.map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`).join('\n')}
 const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp3: 'audio/mpeg' };
 
 // ---------- Locutor: locuciones mp3 (hechas en ElevenLabs y subidas desde el admin) guardadas en la BD ----------
-// "Tomás, por…" se lee solo "Tomás". Misma regla que public/screen.js (spoken).
-export const spoken = (name) => String(name).split(/[,(]/)[0].replace(/["“”]/g, '').trim() || String(name);
+// "Tomás, por…" se lee solo "Tomás"; un grupo ("Imma, Cristi, Melchor y Kelly") se lee entero. Misma regla que public/screen.js y public/admin.js.
+export const spoken = function (name) {
+  const n = String(name).trim(), parts = n.split(',').map((s) => s.trim());
+  // Varias personas ("Imma, Cristi, Melchor y Kelly"): todo con mayúscula, sin comillas y con 2+ comas o una "y" -> se lee entero
+  const group = parts.length > 1 && !/["“”()]/.test(n) && (parts.length > 2 || / y /.test(n)) && parts.every((p) => p && p.split(/\s+/).every((w) => w === 'y' || /^\p{Lu}/u.test(w)));
+  return group ? n : n.split(/[,(]/)[0].replace(/["“”]/g, '').trim() || n;
+};
 const FIXED_LINES = ['Abierta la votación.', 'Y el ganador es…', '¡Empate!', 'y', 'Estos son los ganadores de los Tarraco Awards. Enhorabuena a todos.'];
 const clipName = (text) => 'v-' + crypto.createHash('sha1').update(text).digest('hex').slice(0, 24) + '.mp3';
 // Frases que necesita la gala: premios, nombres de nominados y frases fijas
@@ -542,6 +547,17 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     async resetVotes(categoryId) {
       await safeBackup('antes-reiniciar');
       let r;
+      if (Array.isArray(categoryId)) { // varias categorías de golpe (reinicio masivo)
+        let n = 0;
+        for (const id of categoryId) {
+          await catOr404(id);
+          await q('UPDATE categories SET played=0 WHERE id=$1', [id]);
+          await q('UPDATE nominees SET bonus=0 WHERE category_id=$1', [id]);
+          n += (await q('DELETE FROM votes WHERE category_id=$1', [id])).count;
+        }
+        bump();
+        return n;
+      }
       if (categoryId == null) {
         await q('UPDATE categories SET played=0');
         await q('UPDATE nominees SET bonus=0');

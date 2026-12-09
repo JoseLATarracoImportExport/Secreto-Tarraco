@@ -635,6 +635,15 @@ try {
     eq((await overview()).categories[0].total, snapshot.categories[0].total);
   });
 
+  await t('el locutor lee solo el nombre, salvo en grupos de varias personas', async () => {
+    const { spoken } = await import('../db.js');
+    eq(spoken('Adela, por barranquismo sin cuerda'), 'Adela');
+    eq(spoken('Jordi, ya tú sabe'), 'Jordi');
+    eq(spoken('Susana, por sus "Holiii" y "Grache"'), 'Susana');
+    eq(spoken('Imma, Cristi, Melchor y Kelly'), 'Imma, Cristi, Melchor y Kelly');
+    eq(spoken('Jordi, Jaume, Ges y Ven'), 'Jordi, Jaume, Ges y Ven');
+  });
+
   console.log('\n— Reinicio de votos y borrados');
   await t('reiniciar exige confirmación; por categoría y total (también quita "jugada")', async () => {
     eq((await admin('POST', '/api/admin/reset', {})).status, 400);
@@ -642,6 +651,14 @@ try {
     eq((await admin('POST', '/api/admin/reset', { confirm: 'REINICIAR', categoryId: cats[0].id })).status, 200);
     let o = await overview();
     eq(o.categories[0].total, 0); ok(o.categories[1].total > 0);
+    eq((await admin('POST', '/api/admin/reset', { confirm: 'REINICIAR', categoryIds: [] })).status, 400, 'sin ninguna marcada');
+    const antes = (await overview()).categories;
+    const marcadas = antes.filter((c) => c.total > 0).slice(0, 2).map((c) => c.id), resto = antes.filter((c) => c.total > 0 && !marcadas.includes(c.id));
+    ok(marcadas.length >= 1, 'hay votos que reiniciar');
+    eq((await admin('POST', '/api/admin/reset', { confirm: 'REINICIAR', categoryIds: marcadas })).status, 200);
+    o = await overview();
+    ok(marcadas.every((id) => o.categories.find((c) => c.id === id).total === 0), 'las marcadas quedan a cero');
+    ok(resto.every((c) => o.categories.find((x) => x.id === c.id).total > 0), 'las no marcadas conservan sus votos');
     eq((await admin('POST', '/api/admin/reset', { confirm: 'REINICIAR' })).status, 200);
     o = await overview();
     eq(o.totalVotes, 0); ok(o.categories.every((c) => !c.played), 'played reiniciado');

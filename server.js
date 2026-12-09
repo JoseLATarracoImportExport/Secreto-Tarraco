@@ -362,6 +362,10 @@ route('POST', '/api/admin/nominees/:id/save-person', async (req, res, p) =>
 route('POST', '/api/admin/reset', async (req, res) => {
   const b = await readJson(req);
   if (b.confirm !== 'REINICIAR') throw new HttpError(400, 'Falta la confirmación.');
+  if (Array.isArray(b.categoryIds)) {
+    if (!b.categoryIds.length) throw new HttpError(400, 'No hay ninguna categoría marcada.');
+    return json(res, 200, { deleted: await store.resetVotes(b.categoryIds.map((id) => int(id, 'Categoría'))) });
+  }
   json(res, 200, { deleted: await store.resetVotes(b.categoryId == null ? null : int(b.categoryId, 'Categoría')) });
 }, true);
 route('POST', '/api/admin/backup', async (req, res) => json(res, 200, { file: await store.backup('manual') }), true);

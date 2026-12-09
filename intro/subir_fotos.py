@@ -24,7 +24,10 @@ norm = lambda s: re.sub(r'[^a-z0-9]+', ' ', ''.join(c for c in unicodedata.norma
 def key(s):
     s = unicodedata.normalize('NFKD', str(s)); s = ''.join(c for c in s if not unicodedata.combining(c))
     return re.sub(r'[^a-z0-9]', '', s.lower())
-spoken = lambda n: re.split(r'[,(]', n)[0].replace('"', '').strip() or n
+def spoken(n):  # "Adela, por barranquismo" -> "Adela"; un grupo ("Imma, Cristi, Melchor y Kelly") se queda entero
+    n = n.strip(); parts = [p.strip() for p in n.split(',')]
+    grupo = len(parts) > 1 and not re.search(r'["“”()]', n) and (len(parts) > 2 or ' y ' in n) and all(p and all(w == 'y' or w[:1].isupper() for w in p.split()) for p in parts)
+    return n if grupo else (re.split(r'[,(]', n)[0].replace('"', '').strip() or n)
 
 jar = http.cookiejar.CookieJar()
 op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))

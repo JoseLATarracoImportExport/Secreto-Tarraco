@@ -1,140 +1,31 @@
-﻿AUDIOS QUE FALTAN: EL TEXTO DE CADA PREMIO (15 audios)
+﻿AUDIOS QUE FALTAN: NOMBRES DE GRUPO (2 audios)
 
-EL NOMBRE DE CADA ARCHIVO ES SOLO UN NUMERO DE DOS CIFRAS + .mp3
+Estos dos nominados son varias personas y el locutor ahora los dice ENTEROS (antes solo decia "Imma" y "Jordi").
+EL NOMBRE DE CADA ARCHIVO ES SOLO EL NUMERO + .mp3
 
-1) NOMBRES (copia y pega, uno por audio):
+1) NOMBRES (copia y pega):
 
-02.mp3
-04.mp3
-06.mp3
-08.mp3
-10.mp3
-12.mp3
-14.mp3
-16.mp3
-18.mp3
-20.mp3
-22.mp3
-24.mp3
-26.mp3
-28.mp3
-30.mp3
+66.mp3
+67.mp3
 
-2) A QUE PREMIO CORRESPONDE CADA NOMBRE:
-
-02.mp3  =  El Daddy Yankee de la oficina
-04.mp3  =  El imperio de los folios
-06.mp3  =  La pasarela tiene nombre propio
-08.mp3  =  Google tiene competencia
-10.mp3  =  Optimismo nivel experto
-12.mp3  =  Sobradez nivel experto
-14.mp3  =  Madridismo sin fronteras
-16.mp3  =  La dulce tentación
-18.mp3  =  Doble vida Awards
-20.mp3  =  Reloj sin cobertura
-22.mp3  =  Si respira, se puede vender
-24.mp3  =  Marca registrada: edición sonora
-26.mp3  =  Plantilla con patas
-28.mp3  =  El arcoíris tiene competencia
-30.mp3  =  Una y nos vamos… Awards
-
-3) DONDE PONERLOS:
+2) DONDE PONERLOS (la misma carpeta de siempre):
 
 C:\Users\Yeray\Downloads\07_Audio\Tarraco Awards\Texto_Preguntas
 
-(si el generador le pone otro nombre al descargar, vale con que EMPIECE por el numero, por ejemplo "02 daddy yankee.mp3")
+3) EL TEXTO QUE HAY QUE LEER EN CADA AUDIO (copia solo la linea de TEXTO):
 
 ========================================================================
-4) EL TEXTO QUE HAY QUE LEER EN CADA AUDIO (copia solo la linea de TEXTO)
-========================================================================
 
-ARCHIVO:  02.mp3   (premio: El Daddy Yankee de la oficina)
+ARCHIVO:  66.mp3   (premio: Una y nos vamos… Awards)
 TEXTO:
-Para el compañero que el viernes cambia el chip: lleva el ritmo en las venas y siempre está listo para montar la fiesta.
+Imma, Cristi, Melchor y Kelly
 
 ------------------------------------------------------------------------
 
-ARCHIVO:  04.mp3   (premio: El imperio de los folios)
+ARCHIVO:  67.mp3   (premio: Una y nos vamos… Awards)
 TEXTO:
-Para la compañera cuya mesa parece tener vida propia entre documentos, carpetas y montañas de papeles. ¡Pero nunca pierde nada… o casi nada!
+Jordi, Jaume, Ges y Ven
 
 ------------------------------------------------------------------------
 
-ARCHIVO:  06.mp3   (premio: La pasarela tiene nombre propio)
-TEXTO:
-Para quien nunca deja de sorprendernos con sus modelitos, combinaciones y estilismos. ¡Cada día un desfile y cada jornada una nueva colección!
-
-------------------------------------------------------------------------
-
-ARCHIVO:  08.mp3   (premio: Google tiene competencia)
-TEXTO:
-Para quien siempre tiene respuesta para todo y parece llevar una enciclopedia en la cabeza.
-
-------------------------------------------------------------------------
-
-ARCHIVO:  10.mp3   (premio: Optimismo nivel experto)
-TEXTO:
-Para quien siempre tiene una sonrisa, contagia buen rollo y consigue que hasta los lunes parezcan menos lunes.
-
-------------------------------------------------------------------------
-
-ARCHIVO:  12.mp3   (premio: Sobradez nivel experto)
-TEXTO:
-Para quien pasea con más estilo que una pasarela de Milán. ¡Actitud, seguridad y mucho flow!
-
-------------------------------------------------------------------------
-
-ARCHIVO:  14.mp3   (premio: Madridismo sin fronteras)
-TEXTO:
-Para quien lleva el escudo del Real Madrid en el corazón, vive cada partido como una final y siempre recuerda quién es el mejor equipo del mundo. ¡Hala Madrid!
-
-------------------------------------------------------------------------
-
-ARCHIVO:  16.mp3   (premio: La dulce tentación)
-TEXTO:
-Para quien tiene un estómago sin fondo y debilidad por los dulces. Si hay donuts, bollos o chocolate, ¡que nadie se interponga! Homer Simpson tiene competencia.
-
-------------------------------------------------------------------------
-
-ARCHIVO:  18.mp3   (premio: Doble vida Awards)
-TEXTO:
-Para quien fuera del trabajo esconde un talento o afición que pocos conocen. Detrás de esa cara de trabajador/a ejemplar… ¡hay toda una vida secreta!
-
-------------------------------------------------------------------------
-
-ARCHIVO:  20.mp3   (premio: Reloj sin cobertura)
-TEXTO:
-Para quien vive en otra zona horaria: su reloj va a su ritmo y la puntualidad es más bien una sugerencia. ¡Más vale tarde que nunca!
-
-------------------------------------------------------------------------
-
-ARCHIVO:  22.mp3   (premio: Si respira, se puede vender)
-TEXTO:
-Para quien convierte cualquier conversación en una oportunidad de negocio. Te vende un producto, una idea y, si te descuidas, ¡hasta la silla en la que estás sentado!
-
-------------------------------------------------------------------------
-
-ARCHIVO:  24.mp3   (premio: Marca registrada: edición sonora)
-TEXTO:
-Para quien tiene una palabra o sonidito que ya es parte del mobiliario. No hace falta mirar quién habla: ¡su coletilla lo delata!
-
-------------------------------------------------------------------------
-
-ARCHIVO:  26.mp3   (premio: Plantilla con patas)
-TEXTO:
-Para quien tiene los correos tan automatizados que solo cambia el destinatario. Mismo saludo, mismo texto, misma despedida: ¡Ctrl+C y Ctrl+V son sus mejores amigos!
-
-------------------------------------------------------------------------
-
-ARCHIVO:  28.mp3   (premio: El arcoíris tiene competencia)
-TEXTO:
-Para quien tiene todo identificado, etiquetado y subrayado en todos los colores. Hasta el último subrayador, carpeta y grapadora tienen nombre, apellido y código postal.
-
-------------------------------------------------------------------------
-
-ARCHIVO:  30.mp3   (premio: Una y nos vamos… Awards)
-TEXTO:
-El último brindis de la noche, para los que siempre dicen "una y nos vamos".
-
-------------------------------------------------------------------------
-
+Subirlos: igual que antes, con intro/subir_locutor.mjs (solo sube los que faltan) o desde el admin > Pantalla > Subir mp3...
