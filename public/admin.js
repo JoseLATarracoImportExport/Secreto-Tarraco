@@ -466,7 +466,15 @@
           renderTab(); if (msg) toast(msg);
           break;
         }
-        case 'intro-stop': await api('/api/admin/gala', 'POST', { intro: 'stop' }); toast('Intro parada', true); break;
+        case 'intro-stop': {
+          await api('/api/admin/gala', 'POST', { intro: 'stop' }); toast('Intro parada', true);
+          for (let i = 0; i < 6; i++) { // espera a que la pantalla confirme que ya no suena, para que el panel no siga diciendo "Sonando"
+            await new Promise((r) => setTimeout(r, 500)); await load();
+            if (!D.screen || D.screen.intro !== 'playing') break;
+          }
+          renderTab();
+          break;
+        }
         case 'sfxtest': await api('/api/admin/gala', 'POST', { sfxTest: true }); toast('Sonando en la pantalla grande…', true); break;
         case 'voicetest': await api('/api/admin/gala', 'POST', { voiceTest: true }); toast('Sonando en la pantalla grande…', true); break;
         case 'savesecs': {

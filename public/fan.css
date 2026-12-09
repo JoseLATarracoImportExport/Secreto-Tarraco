@@ -272,8 +272,8 @@ body.fan ::selection{background:var(--teal);color:#fff}
 .pbig .rays{position:absolute;left:50%;top:50%;width:560px;height:560px;margin:-280px 0 0 -280px;z-index:-1;pointer-events:none;background:repeating-conic-gradient(from 0deg,rgba(255,255,255,.2) 0 5deg,transparent 5deg 22deg);-webkit-mask:radial-gradient(circle,#000 0,transparent 66%);mask:radial-gradient(circle,#000 0,transparent 66%);animation:orbit 22s linear infinite}
 .enter .pbig{animation:presin .85s cubic-bezier(.2,1.5,.4,1) backwards}
 @keyframes presin{from{opacity:0;transform:translateY(40px) scale(.35) rotate(-8deg)}to{opacity:1;transform:none}}
-.pname{font-size:clamp(1.9rem,10vw,3rem);line-height:1.08;text-align:center;overflow-wrap:anywhere;max-width:100%}
-.pname.long{font-size:clamp(1.35rem,6.6vw,2rem)}
+/* Ojo con la especificidad: `.fan .full h1` (más arriba) fijaba el tamaño y esta regla nunca se aplicaba (nombres largos desbordaban) */
+.fan .pres .pname{font-size:clamp(1.9rem,10vw,3rem);line-height:1.08;text-align:center;overflow-wrap:anywhere;max-width:100%}
 .pdots{display:flex;gap:9px;margin-top:18px}
 .pdots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.3)}
 .pdots i.done{background:var(--glow)}
@@ -319,3 +319,83 @@ body.fan ::selection{background:var(--teal);color:#fff}
 .rv.has-win .res .rpic{width:34px;height:34px;border-radius:9px}
 .fan .rv.has-win .res .big{font-size:1.5rem}
 .fan .rv.has-win .res .rn{font-size:.92rem}
+
+/* ---------- Pantallas pequeñas y móvil en horizontal (revisión QA): todo debe caber o poder desplazarse ---------- */
+/* Presentación: la foto cede espacio al nombre (los nombres largos ya no se recortan) */
+.pbig{width:min(58vw,30svh,300px);margin:14px auto 16px}
+.fan .pres .pname.long{font-size:clamp(1.15rem,5.6vw,1.8rem);line-height:1.1}
+.pdots{margin-top:12px}
+@media (max-height:700px){
+  .pbig{width:min(52vw,26svh,300px);margin:10px auto 12px}
+  .fan .pres .pname{font-size:clamp(1.6rem,8.6vw,2.4rem)}
+  .fan .pres .pname.long{font-size:clamp(1.1rem,5.2vw,1.5rem)}
+}
+@media (max-height:480px){
+  .pbig{width:min(24vw,25svh,300px);margin:8px auto 10px}
+  .fan .pres .pname{font-size:clamp(1.3rem,4.4vw,1.8rem)}
+  .fan .pres .pname.long{font-size:clamp(1rem,3.4vw,1.3rem)}
+  .pdots{margin-top:8px}
+  .pres.intro .trophy-wrap{display:none}
+  .fan .pres.intro h1{font-size:clamp(1.6rem,6vw,2.2rem);margin:6px 0}
+  .pdesc{font-size:.92rem;max-height:34dvh}
+}
+
+/* Bienvenida, sala de espera y votación cerrada en pantallas bajas */
+@media (max-height:760px){
+  .welcome .trophy-wrap{display:none}
+  .welcome .emblem{width:80px;height:80px;margin:8px auto 10px}
+  .fan .welcome h1{font-size:clamp(2.6rem,14vw,3.6rem)}
+  .welcome .copy{margin-top:12px;gap:8px}
+  .welcome .copy .lead{font-size:1.15rem}
+  .welcome .wait{margin-top:14px}
+}
+@media (max-height:600px){
+  .welcome .copy p:nth-child(2){display:none}
+}
+@media (max-height:480px){
+  .welcome .copy p:not(.lead){display:none}
+  .welcome .emblem{width:56px;height:56px;margin:4px auto 6px}
+  .fan .welcome h1{font-size:clamp(1.9rem,6vw,2.4rem)}
+  .welcome .wait{margin-top:8px}
+  .lobby .emblem{display:none}
+  .lobby .count{font-size:4.2rem}
+  .lobby .wait{margin-top:12px}
+  .locked .trophy-wrap{width:52px;height:52px;margin-top:0}
+  .fan .full.locked h1{font-size:clamp(1.6rem,6vw,2rem);margin:8px 0 4px}
+  .fan .full{padding-top:calc(10px + env(safe-area-inset-top))}
+}
+
+/* "Voto enviado" en pantallas bajas: el botón de cambiar voto siempre queda a la vista */
+@media (max-height:520px){
+  .top-timer{min-height:0}
+  .voted .mine{width:min(34vw,17svh,150px);margin-top:2px}
+  .fan .full.voted h1{font-size:clamp(1.5rem,6vw,1.9rem);margin:8px 0 0}
+  .voted .lead2{font-size:1.1rem}
+  .voted .kicker,.voted .wait{display:none}
+  .prog2{margin-top:8px}
+  .prog2 p{margin-bottom:4px}
+  .fan .cta.slim{margin-top:8px;min-height:42px}
+  /* Rondas: las iniciales caben en tarjetas bajas */
+  .fan .nom .ini{font-size:1.8rem}
+  .fan .nom .nm{padding:5px 8px 6px;font-size:.85rem}
+}
+
+/* Resultado de ronda en pantallas bajas: filas con altura mínima legible y, si no cabe, la vista se desplaza */
+@media (max-height:640px){
+  .fan .view.rv{overflow-y:auto}
+  .fan .rv main.in{flex:none;min-height:auto}
+  .fan .rv .res{flex:none;grid-auto-rows:minmax(46px,auto)}
+  .fan .rv .res li{min-height:46px}
+  .wp{width:min(26vw,14svh,110px)}
+  .win-pics{margin:20px 0 2px}
+  .win-name{margin:8px 0 2px}
+}
+@media (max-height:480px){
+  .hero-win .rays{display:none}
+  .win-pics{margin:16px 0 0}
+}
+
+/* Iniciales dentro de avatares pequeños (ganador y "voto enviado") en pantallas bajas: no se cortan */
+@media (max-height:640px){
+  .fan .wp .ini,.fan .voted .mine .ini{font-size:clamp(1.4rem,7.5svh,2.2rem);line-height:1}
+}

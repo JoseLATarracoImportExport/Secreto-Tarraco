@@ -57,6 +57,7 @@
       if (cid !== lastCat) { // ronda nueva: se olvida lo elegido en la anterior
         for (const k of Object.keys(selected)) delete selected[k];
         for (const k of Object.keys(editing)) delete editing[k];
+        delete prevV.pv; // el contador "N han votado" de la ronda nueva arranca desde 0, no desde el de la anterior
         lastCat = cid;
       }
       apiOk = true;
@@ -82,7 +83,9 @@
   const LOCK = `<span class="trophy-wrap"><svg class="trophy" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path pathLength="1" d="M30 54h60v46H30z"/><path pathLength="1" d="M42 54V40a18 18 0 0136 0v14"/><path pathLength="1" d="M60 70v12"/></svg></span>`;
   const EMBLEM = `<div class="emblem"><span class="ring"></span><img src="/logo.jpg" alt="Tarraco Import Export" width="118" height="121"></div>`;
   const DOTS = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
-  const initials = (n) => n.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const initials = (n) => n.split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·';
+  // El navegador bloquea vibrate hasta que el usuario toca la página (error de consola en móviles que entran tarde)
+  const vib = (p) => { try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(p); } catch {} };
   const avatar = (n) => (n.photo ? `<img src="${esc(n.photo)}" alt="" width="400" height="500" loading="lazy">` : `<span class="ini">${esc(initials(n.name))}</span>`);
   const st = (i) => `style="--i:${i}"`;
   const plural = (n, a, b) => (n === 1 ? a : b);
@@ -91,7 +94,7 @@
   const errorView = () => `<div class="full"><div class="in">${EMBLEM}<h1 class="metal">Sin conexión</h1><p class="wait">No podemos conectar con el servidor. Reintentando automáticamente.</p>
     <button class="cta light" data-act="retry" style="max-width:320px;margin-top:22px">Reintentar ahora</button></div></div>`;
 
-  const welcomeView = () => `<div class="full"><div class="in">
+  const welcomeView = () => `<div class="full welcome"><div class="in">
     <div class="stag" ${st(0)}>${EMBLEM}</div>
     <p class="presents stag" ${st(1)}>Tarraco Import Export</p>
     <h1 class="metal stag" ${st(2)}>TARRACO<br>AWARDS</h1>
@@ -167,7 +170,7 @@
       <p class="lead2 stag" ${st(2)}>${esc(mine.name)}</p>
       <p class="kicker stag" ${st(3)}>${esc(r.category.name)}</p>
       <div class="prog2 stag" ${st(4)} role="status">
-        <p><b data-v="${p.voted}" data-k="pv">${prevV.pv ?? 0}</b> de ${p.present} ya han votado</p>
+        <p><b data-v="${p.voted}" data-k="pv">${prevV.pv ?? 0}</b> de <span class="pn">${p.present}</span> ya han votado</p>
         <span class="tbar"><i style="transform:scaleX(${pct / 100})"></i></span>
       </div>
       <p class="wait stag" ${st(5)}>Esperando a los demás ${DOTS}</p>
@@ -224,7 +227,7 @@
       <h1 class="metal stag" ${st(1)}>Los ganadores</h1>
       <p class="lead2 stag" ${st(2)}>Gracias por hacer grande esta gala.</p>
       ${w.length ? `<ul class="wins">${w.map((x, i) => `
-        <li class="stag" ${st(i + 3)}><span class="rpic">${x.winners[0] ? avatar(x.winners[0]) : ''}</span>
+        <li class="stag" ${st(i + 3)}><span class="rpic">${x.winners[0] ? avatar(x.winners[0]) : '<span class="ini">–</span>'}</span>
           <div><span class="wk">${esc(x.category.name)}</span><b>${x.winners.length ? x.winners.map((n) => esc(n.name)).join(' y ') : 'Sin votos'}</b></div></li>`).join('')}</ul>`
         : '<p class="stag" style="--i:3">Los resultados aparecerán en unos instantes.</p>'}
     </div></div>`;
@@ -242,13 +245,16 @@
       if (S.phase === 'present') { html = presentView(); kind = 'present' + id + ':' + r.presIdx; }
       else if (S.phase === 'round') {
         const done = r.voted !== null && !editing[id];
-        html = done ? votedView() : roundView(); kind = (done ? 'voted' : 'round') + id;
+        html = done ? votedView() : roundView(); kind = (done ? 'voted' : 'round') + id + (done && S.allowChange ? 'c' : '');
       } else if (S.phase === 'locked') { html = lockedView(); kind = 'locked' + id; }
       else { html = revealView(); kind = 'reveal' + id; }
     }
     // Resultado: mientras no cambien los votos no se repinta (un repintado a mitad del suspense lo cortaría y enseñaría el ganador antes de tiempo)
     if (kind.startsWith('reveal')) { const sig = kind + JSON.stringify(S.round.nominees.map((n) => [n.id, n.votes])); if (sig === lastSig) return; lastSig = sig; } else lastSig = '';
     if (html === lastHtml) return;
+    // "Voto enviado": con cada voto ajeno solo cambia el contador. Se actualiza en sitio; repintar todo destruiría el
+    // botón "Cambiar mi voto" y un toque que lo pille en ese instante se perdería.
+    if (kind === lastKind && kind.startsWith('voted') && patchVoted()) { lastHtml = html; return; }
     lastHtml = html;
     app.innerHTML = html;
     if (kind !== lastKind) {
@@ -263,20 +269,37 @@
       b.style.width = b.dataset.w + '%';
       prevW[b.dataset.k] = Number(b.dataset.w);
     })));
+    animateCounts();
+    tickTimer();
+  }
+
+  // Cifras que cuentan hacia arriba (data-v = valor final)
+  function animateCounts() {
     app.querySelectorAll('[data-v]').forEach((el) => {
       const to = Number(el.dataset.v), from = Number(el.textContent) || 0, k = el.dataset.k || 'present';
       prevV[k] = to;
       if (from === to) return;
       el.classList.add('bump');
-      const t0 = performance.now(), dur = 900;
+      const t0 = performance.now(), dur = 900, run = (el._run = (el._run || 0) + 1); // una animación viva por cifra: las anteriores se cancelan
       const tick = (t) => {
+        if (el._run !== run) return;
         const p = Math.min(1, (t - t0) / dur);
         el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3)));
         if (p < 1) requestAnimationFrame(tick); else el.textContent = to;
       };
       requestAnimationFrame(tick);
     });
-    tickTimer();
+  }
+
+  function patchVoted() {
+    const box = app.querySelector('.voted .prog2'), r = S.round;
+    if (!box || !r) return false;
+    const p = r.progress, pct = p.present ? Math.min(100, Math.round((p.voted / p.present) * 100)) : 0;
+    box.querySelector('.pn').textContent = p.present;
+    box.querySelector('.tbar i').style.transform = `scaleX(${pct / 100})`;
+    box.querySelector('b[data-v]').dataset.v = p.voted;
+    animateCounts();
+    return true;
   }
 
   // Cuenta atrás con el reloj del servidor; solo toca el texto y la barra (no repinta la vista).
@@ -305,7 +328,7 @@
     const cta = app.querySelector('[data-act=confirm]');
     cta.disabled = !sel;
     cta.firstElementChild.textContent = ctaLabel(r, sel);
-    try { navigator.vibrate && navigator.vibrate(12); } catch {}
+    vib(12);
     lastHtml = roundView();
   }
 
@@ -320,7 +343,7 @@
   }
 
   function celebrateWin() { // todo cae tras los 3 s de suspense (ver .sus en fan.css)
-    setTimeout(() => { try { navigator.vibrate && navigator.vibrate([60, 40, 60, 40, 140]); } catch {} }, 3000);
+    setTimeout(() => vib([60, 40, 60, 40, 140]), 3000);
     setTimeout(() => { const fl = document.createElement('div'); fl.className = 'flash'; document.body.appendChild(fl); setTimeout(() => fl.remove(), 1200); confetti(130); }, 3000);
     setTimeout(() => confetti(100), 4500);
     setTimeout(() => confetti(70), 5700);
@@ -354,7 +377,7 @@
       delete selected[catId];
       editing[catId] = false;
       busy = false;
-      try { navigator.vibrate && navigator.vibrate([40, 30, 60]); } catch {}
+      vib([40, 30, 60]);
       await refresh();
       const fl = document.createElement('div'); fl.className = 'flash'; document.body.appendChild(fl); setTimeout(() => fl.remove(), 1200);
       confetti(50);
@@ -396,5 +419,7 @@
     sp.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;top:' + (Math.random() * 100).toFixed(1) + '%;--s:' + (2 + Math.random() * 3).toFixed(1) + 'px;--d:' + (3 + Math.random() * 5).toFixed(1) + 's;--dl:' + (-Math.random() * 8).toFixed(1) + 's';
     aur.appendChild(sp);
   }
-  refresh().then(connectEvents); // el stream va después para llevar el id que asigna el servidor
+  // El stream SSE se abre cuando ya hay respuesta del servidor: así la cookie de identidad ya existe y el
+  // dispositivo no cuenta dos veces (uno por /api/state y otro por /api/events) en el contador de conectados.
+  refresh().finally(connectEvents);
 })();

@@ -85,6 +85,18 @@ body.scr{font-size:1rem}
 .scr .wins .wk{font-size:1rem}
 .scr .wins b{font-size:1.9rem}
 .scr .wins .ini{font-size:3rem}
+/* Muchos premios: tres columnas que se reparten el alto restante, para que la lista entera quepa en pantalla */
+.scr .fin.dense{gap:1.2vmin;padding-top:2.6vmin;padding-bottom:2.6vmin}
+.scr .fin.dense h1.metal{font-size:clamp(2.4rem,7.5vmin,7rem)}
+.scr .fin.dense .trophy-wrap{width:6.5vmin;height:6.5vmin}
+.scr .fin.dense .wins{flex:1;min-height:0;margin-top:0;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:1.2vmin 1.6vmin}
+.scr .fin.dense .wins li{min-height:0;overflow:hidden;grid-template-columns:7.5vmin 1fr;gap:1.6vmin;padding:.8vmin 1.6vmin;align-items:center}
+.scr .fin.dense .wins .rpic{width:7.5vmin;height:7.5vmin;border-radius:1.3vmin}
+.scr .fin.dense .wins .wk{font-size:.8rem;line-height:1.15}
+.scr .fin.dense .wins b{font-size:1.4rem;line-height:1.15}
+.scr .fin.dense .wins .ini{font-size:2.2rem}
+@media (max-aspect-ratio:3/2){.scr .fin.dense .wins b{font-size:1.1rem}.scr .fin.dense .wins .wk{font-size:.7rem}.scr .fin.dense .wins li{gap:1.2vmin;padding:.6vmin 1.2vmin}}
+@media (max-aspect-ratio:1/1){.scr .fin.dense .wins{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 @media (prefers-reduced-motion:reduce){.scr .enter .card2{animation:none}}
 

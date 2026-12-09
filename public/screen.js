@@ -4,7 +4,7 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const plural = (n, a, b) => (n === 1 ? a : b);
   const st = (i) => `style="--i:${i}"`;
-  const initials = (n) => n.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const initials = (n) => n.split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·';
   const avatar = (n) => (n.photo ? `<img src="${esc(n.photo)}" alt="">` : `<span class="ini">${esc(initials(n.name))}</span>`);
 
   let S = null, lastHtml = '', lastSig = '', lastKind = '', offset = 0, ok = true, lastPresent = null, lastSec = null;
@@ -135,8 +135,9 @@
 
   function finalView() {
     const w = S.winners || [];
-    return `<div class="sc fin"><div class="stag" ${st(0)}>${TROPHY}</div><h1 class="metal stag" ${st(1)}>Los ganadores</h1>
-      <ul class="wins">${w.map((x, i) => `<li class="stag" ${st(i + 2)}><span class="rpic">${x.winners[0] ? avatar(x.winners[0]) : ''}</span>
+    // Con muchos premios (15 en la gala) la lista se compacta para que quepa entera en el proyector, sin scroll.
+    return `<div class="sc fin ${w.length > 6 ? 'dense' : ''}"><div class="stag" ${st(0)}>${TROPHY}</div><h1 class="metal stag" ${st(1)}>Los ganadores</h1>
+      <ul class="wins">${w.map((x, i) => `<li class="stag" ${st(i + 2)}><span class="rpic">${x.winners[0] ? avatar(x.winners[0]) : '<span class="ini">–</span>'}</span>
         <div><span class="wk">${esc(x.category.name)}</span><b>${x.winners.length ? x.winners.map((n) => esc(n.name)).join(' y ') : 'Sin votos'}</b></div></li>`).join('')}</ul></div>`;
   }
 
