@@ -596,9 +596,13 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     },
     async personFromNominee(nomineeId) { // guarda un nominado ya creado en la biblioteca
       const n = await nomOr404(nomineeId);
-      const dup = (await q('SELECT id FROM people WHERE lower(name)=lower($1) AND photo IS NOT DISTINCT FROM $2::text', [n.name, n.photo]))[0];
-      if (dup) return dup.id;
-      const id = (await q('INSERT INTO people(name,photo) VALUES($1,$2) RETURNING id', [n.name, n.photo]))[0].id;
+      const name = spoken(n.name); // la biblioteca guarda solo el nombre de la persona ("Adela, por barranquismo…" -> "Adela")
+      const dup = (await q('SELECT id,photo FROM people WHERE lower(name)=lower($1)', [name]))[0];
+      if (dup) {
+        if (!dup.photo && n.photo) { await q('UPDATE people SET photo=$1 WHERE id=$2', [n.photo, dup.id]); bump(); }
+        return dup.id;
+      }
+      const id = (await q('INSERT INTO people(name,photo) VALUES($1,$2) RETURNING id', [name, n.photo]))[0].id;
       bump();
       return id;
     },

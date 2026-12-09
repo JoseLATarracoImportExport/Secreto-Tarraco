@@ -253,19 +253,79 @@
               <button class="btn sm" data-a="nomup" ${j === 0 ? 'disabled' : ''}>Subir</button>
               <button class="btn sm" data-a="nomdown" ${j === c.nominees.length - 1 ? 'disabled' : ''}>Bajar</button>
               ${n.photo ? '<button class="btn sm" data-a="rmphoto">Quitar foto</button>' : ''}
-              ${D.people.some((p) => p.name.toLowerCase() === n.name.toLowerCase() && p.photo === n.photo) ? '' : '<button class="btn sm" data-a="tolib">Guardar en biblioteca</button>'}
+              ${D.people.some((p) => p.name.toLowerCase() === spk(n.name).toLowerCase() && (p.photo === n.photo || !n.photo)) ? '' : '<button class="btn sm" data-a="tolib">Guardar en biblioteca</button>'}
               <button class="btn sm danger" data-a="delnom">Eliminar</button></div></div>`).join('')}
-          ${c.nominees.length < 4 && D.people.some((p) => !c.nominees.some((n) => n.name.toLowerCase() === p.name.toLowerCase()))
-            ? `<div class="nrow add"><select aria-label="Añadir desde la biblioteca" data-f="addperson">${D.people.filter((p) => !c.nominees.some((n) => n.name.toLowerCase() === p.name.toLowerCase())).map((p) => `<option value="${p.id}">${esc(p.name)}${p.photo ? '' : ' (sin foto)'}</option>`).join('')}</select><button class="btn sm go" data-a="addfromlib">Añadir de la biblioteca</button></div>` : ''}
+          ${c.nominees.length < 4 && D.people.some((p) => !c.nominees.some((n) => spk(n.name).toLowerCase() === p.name.toLowerCase()))
+            ? `<div class="nrow add"><select aria-label="Añadir desde la biblioteca" data-f="addperson">${D.people.filter((p) => !c.nominees.some((n) => spk(n.name).toLowerCase() === p.name.toLowerCase())).map((p) => `<option value="${p.id}">${esc(p.name)}${p.photo ? '' : ' (sin foto)'}</option>`).join('')}</select><button class="btn sm go" data-a="addfromlib">Añadir de la biblioteca</button></div>` : ''}
           ${c.nominees.length < 4
             ? `<div class="nrow add"><input type="text" aria-label="Nuevo nominado" data-f="addnom" placeholder="Nuevo nominado (${c.nominees.length}/4)" maxlength="60"><button class="btn sm go" data-a="addnom">Añadir</button></div>`
             : '<p class="muted" style="margin:4px 0 0">Máximo de 4 nominados alcanzado.</p>'}
         </div></details>`).join('') || '<p class="muted">Aún no hay categorías.</p>'}`;
   }
 
+  const spk = (name) => String(name).split(/[,(]/)[0].replace(/["“”]/g, '').trim() || String(name); // "Adela, por…" -> "Adela"
+  // ---------- Fotos de las personas: KPI de quién no tiene foto + subida en lote por nombre ----------
+  const nk = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  // "Melchor y su razón" y "La mesa de Nuria" no son personas nuevas: son Melchor y Nuria. "Jordi Dalmau" o "Nuria J." sí son otras personas.
+  function personOf(name, known) {
+    const s = spk(name);
+    const m = [s.match(/^(\S+)\s+\p{Ll}/u), s.match(/\sde\s(\S+)$/i)].find((x) => x && known.has(nk(x[1])));
+    return m ? { k: nk(m[1]), name: m[1] } : { k: nk(s), name: s };
+  }
+  function roster() { // una fila por persona: con foto si la tiene en la biblioteca o en algún nominado
+    const noms = D.categories.flatMap((c) => c.nominees);
+    const known = new Set([...D.people.map((p) => nk(p.name)), ...noms.map((n) => nk(spk(n.name)))].filter((k) => k && !k.includes(' ')));
+    const m = new Map(), get = (k, name) => { if (!m.has(k)) m.set(k, { key: k, name, photo: false, noms: [], person: null }); return m.get(k); };
+    for (const p of D.people) { const e = get(nk(p.name), p.name); e.person = p; if (p.photo) e.photo = true; }
+    for (const n of noms) { const o = personOf(n.name, known), e = get(o.k, o.name); e.noms.push(n); if (n.photo) e.photo = true; }
+    return [...m.values()].sort((x, y) => x.name.localeCompare(y.name, 'es'));
+  }
+  let pup = null, phKey = null; // pup: progreso de la subida; phKey: persona concreta cuando se pulsa su nombre
+  const photoProg = () => !pup ? '' : `<progress max="${pup.total}" value="${pup.done}" style="width:100%;height:18px"></progress>
+    <div class="muted">${pup.done < pup.total ? `Subiendo ${pup.done + 1} de ${pup.total}: ${esc(pup.cur)}…` : `Terminado: ${pup.ok} de ${pup.total} fotos puestas.`}${pup.bad.length ? `<br>⚠️ Sin coincidencia o con error: ${pup.bad.map(esc).join(', ')}` : ''}</div>`;
+  const showPhotoProg = () => { const el = $('#photoprog'); if (el) el.innerHTML = photoProg(); };
+  function photoCard() {
+    const r = roster(), miss = r.filter((e) => !e.photo), ok = r.length - miss.length;
+    return `<div class="card cadm"><h3>Fotos de las personas</h3>
+      <div class="kpi"><b class="${miss.length ? 'warn' : 'ok'}">${miss.length}</b><span>${miss.length ? (miss.length === 1 ? 'persona sin foto' : 'personas sin foto') : 'todas las personas tienen foto'}</span><small>${ok} de ${r.length} con foto</small></div>
+      <progress max="${r.length || 1}" value="${ok}" aria-label="Personas con foto" style="width:100%;height:10px"></progress>
+      ${miss.length ? `<p class="muted" style="margin:10px 0 6px">Sin foto (pulsa un nombre para subirle la suya):</p><div class="chips">${miss.map((e) => `<button class="chip" data-a="phfor" data-k="${esc(e.key)}">${esc(e.name)}</button>`).join('')}</div>` : ''}
+      <div class="url" style="margin-top:14px"><button class="btn go" data-a="photos">Subir fotos…</button><label class="chk"><input type="checkbox" id="phrep"> Cambiar también las que ya tienen foto</label></div>
+      <p class="muted">Cada archivo se llama como la persona (Susana.jpg, Jordi Roca.png…). Puedes elegir muchos a la vez; se emparejan solos por el nombre.</p>
+      <div id="photoprog">${photoProg()}</div></div>`;
+  }
+  const photoInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+  document.body.appendChild(photoInput); // fuera de la pestaña, que se redibuja sola
+  photoInput.addEventListener('change', () => {
+    const key = phKey, files = [...photoInput.files].slice(0, key ? 1 : 500), replace = !!($('#phrep') && $('#phrep').checked);
+    photoInput.value = ''; phKey = null;
+    if (!files.length) return;
+    act(async () => {
+      pup = { total: files.length, done: 0, ok: 0, cur: '', bad: [] }; showPhotoProg();
+      for (const f of files) {
+        pup.cur = f.name; showPhotoProg();
+        try {
+          const k = key || nk(f.name.replace(/\.[^.]+$/, '').replace(/\s*\(\d+\)$/, ''));
+          const e = roster().find((x) => x.key === k || x.noms.some((n) => nk(n.name) === k));
+          if (!e) pup.bad.push(f.name);
+          else {
+            const blob = await shrink(f);
+            for (const n of e.noms.filter((n) => replace || !n.photo)) { await api(`/api/admin/nominees/${n.id}/photo`, 'POST', undefined, blob); n.photo = 'x'; }
+            let p = e.person;
+            if (!p) { p = { id: (await api('/api/admin/people', 'POST', { name: e.name })).id, name: e.name, photo: null }; D.people.push(p); }
+            if (replace || !p.photo) { await api(`/api/admin/people/${p.id}/photo`, 'POST', undefined, blob); p.photo = 'x'; }
+            pup.ok++;
+          }
+        } catch (err) { pup.bad.push(`${f.name} (${err.message})`); }
+        pup.done++; showPhotoProg();
+      }
+      await reload();
+    });
+  });
+
   function peopleView() {
-    return `<div class="card cadm"><h3>Biblioteca de personas</h3>
-      <p class="muted">Guarda a cada persona con su foto una sola vez y úsala en cualquier categoría o en futuras galas.</p>
+    return photoCard() + `<div class="card cadm"><h3>Biblioteca de personas</h3>
+      <p class="muted">Solo el nombre de cada persona (sin la gracia del premio) y su foto, una sola vez. Úsala en cualquier categoría o en futuras galas.</p>
       <div class="url"><input type="text" aria-label="Nombre de la persona" id="newperson" placeholder="Nombre y apellidos" maxlength="60"><button class="btn go" data-a="addperson">Añadir persona</button></div></div>
       <div class="noms">${D.people.map((p) => `
         <div class="nrow" data-person="${p.id}">
@@ -409,6 +469,8 @@
           break;
         }
         case 'savep': await api('/api/admin/people/' + pid, 'PUT', { name: $('[data-f=pname]', prow).value }); await reload(); toast('Guardado', true); break;
+        case 'photos': phKey = null; photoInput.value = ''; photoInput.click(); break;
+        case 'phfor': phKey = el.dataset.k; photoInput.value = ''; photoInput.click(); break;
         case 'pphoto': pendingPerson = pid; pendingNominee = null; $('#file').value = ''; $('#file').click(); break;
         case 'rmpphoto': await api(`/api/admin/people/${pid}/photo`, 'DELETE'); await reload(); break;
         case 'delp':

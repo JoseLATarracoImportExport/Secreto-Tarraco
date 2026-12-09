@@ -179,6 +179,14 @@ try {
     eq(p.name, 'Ana'); ok(p.photo);
     eq((await admin('DELETE', `/api/admin/people/${r.data.id}`)).status, 200);
   });
+  await t('la biblioteca guarda solo el nombre, sin la gracia del premio', async () => {
+    const n = await admin('POST', `/api/admin/categories/${cats[0].id}/nominees`, { name: 'Adela, por barranquismo sin cuerda' });
+    const r = await admin('POST', `/api/admin/nominees/${n.data.id}/save-person`, {});
+    eq(r.status, 200);
+    eq((await overview()).people.find((q) => q.id === r.data.id).name, 'Adela');
+    eq((await admin('POST', `/api/admin/nominees/${n.data.id}/save-person`, {})).data.id, r.data.id, 'sin duplicar');
+    await admin('DELETE', `/api/admin/people/${r.data.id}`); await admin('DELETE', `/api/admin/nominees/${n.data.id}`);
+  });
 
   console.log('\n— Votar fuera de ronda');
   await t('gala "off" y sala de espera: POST /api/vote → 403 inactive', async () => {

@@ -59,7 +59,7 @@ for f in files:
     img = jpeg(os.path.join(DIR, f))
     for n in todo: call('POST', '/api/admin/nominees/%d/photo' % n['id'], raw=img); puestas += 1
     # biblioteca de Personas: se crea o se le pone la foto si no tiene
-    nm = spoken(dest[0]['name']) if key(spoken(dest[0]['name'])) == k else dest[0]['name']
+    nm = spoken(dest[0]['name']) if key(spoken(dest[0]['name'])) == k else stem
     p = people.get(k)
     if not p: p = call('POST', '/api/admin/people', {'name': nm}); p = {'id': p['id'], 'photo': None}
     if TODAS or not p.get('photo'): call('POST', '/api/admin/people/%d/photo' % p['id'], raw=img)
