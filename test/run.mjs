@@ -179,6 +179,19 @@ try {
     eq(p.name, 'Ana'); ok(p.photo);
     eq((await admin('DELETE', `/api/admin/people/${r.data.id}`)).status, 200);
   });
+  await t('ordenar la biblioteca: quita la frase y une los repetidos', async () => {
+    const a = (await admin('POST', '/api/admin/people', { name: 'Zeta, por su "gracia"' })).data.id;
+    const b = (await admin('POST', '/api/admin/people', { name: 'Zeta' })).data.id;
+    const r = await admin('POST', '/api/admin/people/tidy', {});
+    eq(r.status, 200); ok(r.data.fixed >= 1);
+    const z = (await overview()).people.filter((p) => p.name === 'Zeta');
+    eq(z.length, 1, 'un solo Zeta'); eq(z[0].id, a, 'se queda el primero');
+    ok(!(await overview()).people.some((p) => /por su/.test(p.name)));
+    const y = (await admin('POST', '/api/admin/people', { name: 'Zeta y su razón' })).data.id;
+    await admin('POST', '/api/admin/people/tidy', {});
+    ok(!(await overview()).people.some((p) => p.id === y), '"Zeta y su razón" se une a Zeta');
+    await admin('DELETE', `/api/admin/people/${a}`); void b;
+  });
   await t('la biblioteca guarda solo el nombre, sin la gracia del premio', async () => {
     const n = await admin('POST', `/api/admin/categories/${cats[0].id}/nominees`, { name: 'Adela, por barranquismo sin cuerda' });
     const r = await admin('POST', `/api/admin/nominees/${n.data.id}/save-person`, {});

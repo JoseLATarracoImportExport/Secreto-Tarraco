@@ -627,6 +627,27 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       await rmPhoto(p.photo);
       bump();
     },
+    async tidyPeople() { // deja en la biblioteca solo el nombre de cada persona: "Adela, por barranquismo…" -> "Adela"; une los duplicados conservando la foto
+      const keep = new Map(); let fixed = 0;
+      const rows = await q('SELECT id,name,photo FROM people ORDER BY id'), names = new Set(rows.map((p) => spoken(p.name).toLowerCase()));
+      for (const p of rows) {
+        let name = spoken(p.name);
+        const m = name.match(/^(\S+)\s+\p{Ll}/u); // "Melchor y su razón" es Melchor, si Melchor ya está en la biblioteca
+        if (m && names.has(m[1].toLowerCase())) name = m[1];
+        const k = name.toLowerCase(), first = keep.get(k);
+        if (!first) {
+          keep.set(k, { id: p.id, photo: p.photo });
+          if (name !== p.name) { await q('UPDATE people SET name=$1 WHERE id=$2', [name, p.id]); fixed++; }
+          continue;
+        }
+        if (!first.photo && p.photo) { await q('UPDATE people SET photo=$1 WHERE id=$2', [p.photo, first.id]); first.photo = p.photo; }
+        await q('DELETE FROM people WHERE id=$1', [p.id]);
+        await rmPhoto(p.photo); // solo borra el fichero si ya no lo usa nadie
+        fixed++;
+      }
+      if (fixed) bump();
+      return fixed;
+    },
     async deletePerson(id) {
       const p = await personOr404(id);
       await q('DELETE FROM people WHERE id=$1', [id]);

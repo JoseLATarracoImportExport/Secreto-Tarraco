@@ -333,6 +333,8 @@ route('POST', '/api/admin/nominees/:id/photo', async (req, res, p) => {
 }, true);
 route('POST', '/api/admin/people', async (req, res) =>
   json(res, 200, { id: await store.createPerson(await readJson(req)) }), true);
+route('POST', '/api/admin/people/tidy', async (req, res) =>
+  json(res, 200, { fixed: await store.tidyPeople() }), true);
 route('PUT', '/api/admin/people/:id', async (req, res, p) => {
   await store.updatePerson(p.id, await readJson(req));
   json(res, 200, { ok: true });

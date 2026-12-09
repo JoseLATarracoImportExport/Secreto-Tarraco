@@ -276,8 +276,8 @@
   function roster() { // una fila por persona: con foto si la tiene en la biblioteca o en algún nominado
     const noms = D.categories.flatMap((c) => c.nominees);
     const known = new Set([...D.people.map((p) => nk(p.name)), ...noms.map((n) => nk(spk(n.name)))].filter((k) => k && !k.includes(' ')));
-    const m = new Map(), get = (k, name) => { if (!m.has(k)) m.set(k, { key: k, name, photo: false, noms: [], person: null }); return m.get(k); };
-    for (const p of D.people) { const e = get(nk(p.name), p.name); e.person = p; if (p.photo) e.photo = true; }
+    const m = new Map(), get = (k, name) => { if (!m.has(k)) m.set(k, { key: k, name, photo: false, noms: [], persons: [] }); return m.get(k); };
+    for (const p of D.people) { const o = personOf(p.name, known), e = get(o.k, o.name); e.persons.push(p); if (p.photo) e.photo = true; }
     for (const n of noms) { const o = personOf(n.name, known), e = get(o.k, o.name); e.noms.push(n); if (n.photo) e.photo = true; }
     return [...m.values()].sort((x, y) => x.name.localeCompare(y.name, 'es'));
   }
@@ -312,9 +312,8 @@
           else {
             const blob = await shrink(f);
             for (const n of e.noms.filter((n) => replace || !n.photo)) { await api(`/api/admin/nominees/${n.id}/photo`, 'POST', undefined, blob); n.photo = 'x'; }
-            let p = e.person;
-            if (!p) { p = { id: (await api('/api/admin/people', 'POST', { name: e.name })).id, name: e.name, photo: null }; D.people.push(p); }
-            if (replace || !p.photo) { await api(`/api/admin/people/${p.id}/photo`, 'POST', undefined, blob); p.photo = 'x'; }
+            if (!e.persons.length) { const p = { id: (await api('/api/admin/people', 'POST', { name: e.name })).id, name: e.name, photo: null }; D.people.push(p); e.persons.push(p); }
+            for (const p of e.persons.filter((p) => replace || !p.photo)) { await api(`/api/admin/people/${p.id}/photo`, 'POST', undefined, blob); p.photo = 'x'; }
             pup.ok++;
           }
         } catch (err) { pup.bad.push(`${f.name} (${err.message})`); }
@@ -326,6 +325,7 @@
 
   function peopleView() {
     return photoCard() + `<div class="card cadm"><h3>Biblioteca de personas</h3>
+      ${D.people.some((p) => spk(p.name) !== p.name) ? '<div class="note"><b>Hay entradas con la frase del premio.</b> <button class="btn sm go" data-a="tidy">Dejar solo los nombres</button> <span class="muted">Quita lo que sigue a la coma y une los repetidos (se queda la foto).</span></div>' : ''}
       <p class="muted">Solo el nombre de cada persona (sin la gracia del premio) y su foto, una sola vez. Úsala en cualquier categoría o en futuras galas.</p>
       <div class="url"><input type="text" aria-label="Nombre de la persona" id="newperson" placeholder="Nombre y apellidos" maxlength="60"><button class="btn go" data-a="addperson">Añadir persona</button></div></div>
       <div class="noms">${D.people.map((p) => `
@@ -470,6 +470,7 @@
           break;
         }
         case 'savep': await api('/api/admin/people/' + pid, 'PUT', { name: $('[data-f=pname]', prow).value }); await reload(); toast('Guardado', true); break;
+        case 'tidy': { const r = await api('/api/admin/people/tidy', 'POST', {}); await reload(); toast(r.fixed ? `Biblioteca ordenada (${r.fixed} cambios)` : 'Ya estaba ordenada', true); break; }
         case 'photos': phKey = null; photoInput.value = ''; photoInput.click(); break;
         case 'phfor': phKey = el.dataset.k; photoInput.value = ''; photoInput.click(); break;
         case 'pphoto': pendingPerson = pid; pendingNominee = null; $('#file').value = ''; $('#file').click(); break;
