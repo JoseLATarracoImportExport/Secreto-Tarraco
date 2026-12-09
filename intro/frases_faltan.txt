@@ -1,15 +1,103 @@
-02. Para el compañero que el viernes cambia el chip: lleva el ritmo en las venas y siempre está listo para montar la fiesta.
-04. Para la compañera cuya mesa parece tener vida propia entre documentos, carpetas y montañas de papeles. ¡Pero nunca pierde nada… o casi nada!
-06. Para quien nunca deja de sorprendernos con sus modelitos, combinaciones y estilismos. ¡Cada día un desfile y cada jornada una nueva colección!
-08. Para quien siempre tiene respuesta para todo y parece llevar una enciclopedia en la cabeza.
-10. Para quien siempre tiene una sonrisa, contagia buen rollo y consigue que hasta los lunes parezcan menos lunes.
-12. Para quien pasea con más estilo que una pasarela de Milán. ¡Actitud, seguridad y mucho flow!
-14. Para quien lleva el escudo del Real Madrid en el corazón, vive cada partido como una final y siempre recuerda quién es el mejor equipo del mundo. ¡Hala Madrid!
-16. Para quien tiene un estómago sin fondo y debilidad por los dulces. Si hay donuts, bollos o chocolate, ¡que nadie se interponga! Homer Simpson tiene competencia.
-18. Para quien fuera del trabajo esconde un talento o afición que pocos conocen. Detrás de esa cara de trabajador/a ejemplar… ¡hay toda una vida secreta!
-20. Para quien vive en otra zona horaria: su reloj va a su ritmo y la puntualidad es más bien una sugerencia. ¡Más vale tarde que nunca!
-22. Para quien convierte cualquier conversación en una oportunidad de negocio. Te vende un producto, una idea y, si te descuidas, ¡hasta la silla en la que estás sentado!
-24. Para quien tiene una palabra o sonidito que ya es parte del mobiliario. No hace falta mirar quién habla: ¡su coletilla lo delata!
-26. Para quien tiene los correos tan automatizados que solo cambia el destinatario. Mismo saludo, mismo texto, misma despedida: ¡Ctrl+C y Ctrl+V son sus mejores amigos!
-28. Para quien tiene todo identificado, etiquetado y subrayado en todos los colores. Hasta el último subrayador, carpeta y grapadora tienen nombre, apellido y código postal.
-30. El último brindis de la noche, para los que siempre dicen "una y nos vamos".
+﻿TEXTOS DE LOS PREMIOS PARA EL LOCUTOR (15 audios)
+
+COMO HACERLO:
+  1. Copia el texto que hay debajo de cada "ARCHIVO" y genera el audio.
+  2. Guarda cada audio con EXACTAMENTE el nombre que pone en ARCHIVO (por ejemplo 02.mp3).
+  3. Ponlos todos en la carpeta: C:\Users\Yeray\Downloads\07_Audio\Tarraco Awards\Texto_Preguntas
+
+NOMBRES DE ARCHIVO QUE DEBEN EXISTIR (15):
+  02.mp3   04.mp3   06.mp3   08.mp3   10.mp3   12.mp3   14.mp3   16.mp3
+  18.mp3   20.mp3   22.mp3   24.mp3   26.mp3   28.mp3   30.mp3
+
+======================================================================
+
+ARCHIVO:  02.mp3
+TEXTO:
+Para el compañero que el viernes cambia el chip: lleva el ritmo en las venas y siempre está listo para montar la fiesta.
+
+----------------------------------------------------------------------
+
+ARCHIVO:  04.mp3
+TEXTO:
+Para la compañera cuya mesa parece tener vida propia entre documentos, carpetas y montañas de papeles. ¡Pero nunca pierde nada… o casi nada!
+
+----------------------------------------------------------------------
+
+ARCHIVO:  06.mp3
+TEXTO:
+Para quien nunca deja de sorprendernos con sus modelitos, combinaciones y estilismos. ¡Cada día un desfile y cada jornada una nueva colección!
+
+----------------------------------------------------------------------
+
+ARCHIVO:  08.mp3
+TEXTO:
+Para quien siempre tiene respuesta para todo y parece llevar una enciclopedia en la cabeza.
+
+----------------------------------------------------------------------
+
+ARCHIVO:  10.mp3
+TEXTO:
+Para quien siempre tiene una sonrisa, contagia buen rollo y consigue que hasta los lunes parezcan menos lunes.
+
+----------------------------------------------------------------------
+
+ARCHIVO:  12.mp3
+TEXTO:
+Para quien pasea con más estilo que una pasarela de Milán. ¡Actitud, seguridad y mucho flow!
+
+----------------------------------------------------------------------
+
+ARCHIVO:  14.mp3
+TEXTO:
+Para quien lleva el escudo del Real Madrid en el corazón, vive cada partido como una final y siempre recuerda quién es el mejor equipo del mundo. ¡Hala Madrid!
+
+----------------------------------------------------------------------
+
+ARCHIVO:  16.mp3
+TEXTO:
+Para quien tiene un estómago sin fondo y debilidad por los dulces. Si hay donuts, bollos o chocolate, ¡que nadie se interponga! Homer Simpson tiene competencia.
+
+----------------------------------------------------------------------
+
+ARCHIVO:  18.mp3
+TEXTO:
+Para quien fuera del trabajo esconde un talento o afición que pocos conocen. Detrás de esa cara de trabajador/a ejemplar… ¡hay toda una vida secreta!
+
+----------------------------------------------------------------------
+
+ARCHIVO:  20.mp3
+TEXTO:
+Para quien vive en otra zona horaria: su reloj va a su ritmo y la puntualidad es más bien una sugerencia. ¡Más vale tarde que nunca!
+
+----------------------------------------------------------------------
+
+ARCHIVO:  22.mp3
+TEXTO:
+Para quien convierte cualquier conversación en una oportunidad de negocio. Te vende un producto, una idea y, si te descuidas, ¡hasta la silla en la que estás sentado!
+
+----------------------------------------------------------------------
+
+ARCHIVO:  24.mp3
+TEXTO:
+Para quien tiene una palabra o sonidito que ya es parte del mobiliario. No hace falta mirar quién habla: ¡su coletilla lo delata!
+
+----------------------------------------------------------------------
+
+ARCHIVO:  26.mp3
+TEXTO:
+Para quien tiene los correos tan automatizados que solo cambia el destinatario. Mismo saludo, mismo texto, misma despedida: ¡Ctrl+C y Ctrl+V son sus mejores amigos!
+
+----------------------------------------------------------------------
+
+ARCHIVO:  28.mp3
+TEXTO:
+Para quien tiene todo identificado, etiquetado y subrayado en todos los colores. Hasta el último subrayador, carpeta y grapadora tienen nombre, apellido y código postal.
+
+----------------------------------------------------------------------
+
+ARCHIVO:  30.mp3
+TEXTO:
+El último brindis de la noche, para los que siempre dicen "una y nos vamos".
+
+----------------------------------------------------------------------
+
