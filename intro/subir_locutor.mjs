@@ -28,7 +28,7 @@ if (login.status !== 200) { console.error('Contraseña incorrecta o servidor no 
 const ov = await call('GET', '/api/admin/overview');
 const server = new Map(ov.data.voiceClips.lines.map((l) => [l.text, l.ready]));
 
-const files = fs.readdirSync(dir).filter((f) => /^\d+\.mp3$/i.test(f)).sort((a, b) => parseInt(a) - parseInt(b));
+const files = fs.readdirSync(dir).filter((f) => /^\d+.*\.mp3$/i.test(f)).sort((a, b) => parseInt(a) - parseInt(b));
 if (!files.length) { console.error('No hay archivos NN.mp3 en ' + dir); process.exit(1); }
 let ok = 0; const bad = [];
 for (const f of files) {

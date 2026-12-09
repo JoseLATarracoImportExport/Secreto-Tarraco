@@ -47,13 +47,39 @@
       <div class="count stag" ${st(3)} data-v="${S.present}" role="status">${prevV.present ?? 0}</div>
       <p class="count-l stag" ${st(4)}>${plural(S.present, 'persona conectada', 'personas conectadas')}</p></div></div>`;
 
+  // El texto del premio aparece palabra a palabra al ritmo del locutor (solo con la voz activa). ty = qué premio, cuántas palabras llevan y si ya acabó.
+  let ty = { key: '', n: 0, done: false };
+  const tyOn = (cat) => vcfg().on && !(ty.key === 'c' + cat.id && ty.done);
+  const descHtml = (cat) => {
+    if (!tyOn(cat)) return esc(cat.description);
+    const shown = ty.key === 'c' + cat.id ? ty.n : 0;
+    return cat.description.split(/\s+/).filter(Boolean).map((w, i) => `<span class="w${i < shown ? ' on' : ''}">${esc(w)}</span>`).join(' ');
+  };
+  function finishTy(key) {
+    if (ty.key !== key || ty.done) return;
+    ty.done = true; app.querySelectorAll('.pdesc.ty .w').forEach((w) => w.classList.add('on'));
+  }
+  function typeIn(a) { // a = el audio del texto (null si no hay grabación o está bloqueado: se enseña entero)
+    const key = ty.key;
+    if (!a) return finishTy(key);
+    const tick = () => {
+      if (ty.key !== key || ty.done) return;
+      if (audio !== a || a.ended) return finishTy(key);
+      const ws = app.querySelectorAll('.pdesc.ty .w'), dur = isFinite(a.duration) && a.duration > 0 ? a.duration : ws.length * 0.4;
+      ty.n = Math.min(ws.length, Math.ceil((a.currentTime / dur) * ws.length * 1.08)); // un pelín por delante de la voz
+      ws.forEach((w, i) => w.classList.toggle('on', i < ty.n));
+      requestAnimationFrame(tick);
+    };
+    tick();
+  }
+
   // Presentación de nominados, uno a uno: premio -> nominado 1 -> 2 -> ... -> se abre la votación
   function presentView() {
     const r = S.round, cat = r.category, i = r.presIdx, n = r.nominees[i], tot = r.nominees.length;
     if (i < 0 || !n) return `<div class="sc pres intro"><p class="kicker stag" ${st(0)}>Ronda ${r.index} de ${r.total}</p>
       <div class="stag" ${st(1)}>${TROPHY}</div>
       <h1 class="metal stag" ${st(2)}>${esc(cat.name)}</h1>
-      ${cat.description ? `<p class="pdesc stag" ${st(3)}>${esc(cat.description)}</p>` : ''}
+      ${cat.description ? `<p class="pdesc ${tyOn(cat) ? 'ty ' : ''}stag" ${st(3)}>${descHtml(cat)}</p>` : ''}
       <p class="wait stag" ${st(4)}>${tot} nominados ${DOTS}</p></div>`;
     return `<div class="sc pres nom1"><div class="pbig"><span class="rays" aria-hidden="true"></span><span class="pic">${avatar(n)}</span></div>
       <div class="ptxt"><p class="kicker stag" ${st(0)}>${esc(cat.name)}</p>
@@ -143,7 +169,12 @@
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
         sfx(n ? 'nominee' : 'category');
-        later(() => say(n ? spoken(n.name) : [r.category.name, r.category.description]), n ? 350 : 900);
+        if (n) later(() => say(spoken(n.name)), 350);
+        else {
+          const key = 'c' + r.category.id, d = r.category.description;
+          ty = { key, n: 0, done: false }; setTimeout(() => finishTy(key), 25000); // por si la voz no llega a sonar
+          later(() => (d ? say([r.category.name, d], { [d]: typeIn }) : say(r.category.name)), 900);
+        }
       } else if (kind.startsWith('round') && !fired.has(kind)) { fired.add(kind); sfx('open'); later(() => say('Abierta la votación.'), 700); }
       else if (kind.startsWith('locked')) sfx('lock');
     }
@@ -220,24 +251,27 @@
     token++;
     if (audio) { const a = audio; audio = null; a.pause(); if (a.onended) a.onended(); }
   };
-  async function playClips(list, my) {
+  async function playClips(list, my, hooks = {}) { // hooks[texto](audio): se llama cuando empieza a sonar esa frase (o con null si no suena)
+    const flush = () => Object.values(hooks).forEach((h) => h(null));
     for (const t of list) {
       if (my !== token) return true;
-      const a = new Audio('/api/voice/clip?t=' + encodeURIComponent(t));
+      const a = new Audio('/api/voice/clip?t=' + encodeURIComponent(t)), hk = hooks[t]; let started = false;
       audio = a;
+      if (hk) a.addEventListener('playing', () => { started = true; delete hooks[t]; hk(a); }, { once: true });
       // '' = sonó bien; si no, el motivo (NotAllowedError = el navegador bloquea el sonido hasta que hagas clic en la página)
       const err = await new Promise((res) => { a.onended = () => res(''); a.onerror = () => res('error de audio ' + (a.error ? a.error.code : '?')); a.play().catch((e) => res((e && e.name) || 'bloqueado')); });
       lastPlay = { text: t, ok: !err, err };
       reportVoices();
-      if (err && !/^error de audio/.test(err)) return false; // bloqueado por el navegador: no insiste; frase sin mp3: pasa a la siguiente
+      if (hk && !started) { delete hooks[t]; hk(null); }
+      if (err && !/^error de audio/.test(err)) { flush(); return false; } // bloqueado por el navegador: no insiste; frase sin mp3: pasa a la siguiente
     }
     return true;
   }
-  function say(text) {
+  function say(text, hooks) {
     const list = (Array.isArray(text) ? text : [text]).filter(Boolean);
     if (!vcfg().on || !list.length) return;
     stopAll();
-    playClips(list, token);
+    playClips(list, token, hooks);
   }
   // Informa al servidor de si la pantalla ya está desbloqueada, de lo último que sonó y del estado de la intro (para que el admin lo vea)
   function reportVoices() {
