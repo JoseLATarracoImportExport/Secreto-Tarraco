@@ -325,7 +325,7 @@
 
   function peopleView() {
     return photoCard() + `<div class="card cadm"><h3>Biblioteca de personas</h3>
-      ${D.people.some((p) => spk(p.name) !== p.name) ? '<div class="note"><b>Hay entradas con la frase del premio.</b> <button class="btn sm go" data-a="tidy">Dejar solo los nombres</button> <span class="muted">Quita lo que sigue a la coma y une los repetidos (se queda la foto).</span></div>' : ''}
+      ${D.people.some((p) => spk(p.name) !== p.name) ? '<div class="note"><b>Algunas personas de esta lista llevan la frase detrás.</b> <button class="btn sm go" data-a="tidy">Dejar solo los nombres</button> <span class="muted">Solo limpia esta lista (quedan "Abdel", "Adela"…). Los nominados de los premios no se tocan: siguen con su frase.</span></div>' : ''}
       <p class="muted">Solo el nombre de cada persona (sin la gracia del premio) y su foto, una sola vez. Úsala en cualquier categoría o en futuras galas.</p>
       <div class="url"><input type="text" aria-label="Nombre de la persona" id="newperson" placeholder="Nombre y apellidos" maxlength="60"><button class="btn go" data-a="addperson">Añadir persona</button></div></div>
       <div class="noms">${D.people.map((p) => `
