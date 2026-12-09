@@ -266,10 +266,11 @@
   const spk = (name) => String(name).split(/[,(]/)[0].replace(/["“”]/g, '').trim() || String(name); // "Adela, por…" -> "Adela"
   // ---------- Fotos de las personas: KPI de quién no tiene foto + subida en lote por nombre ----------
   const nk = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  // "Melchor y su razón" y "La mesa de Nuria" no son personas nuevas: son Melchor y Nuria. "Jordi Dalmau" o "Nuria J." sí son otras personas.
+  // "Melchor y su razón" (nombre seguido de palabra en minúscula) es Melchor. "Jordi Dalmau", "Nuria J." o "La mesa de Nuria" cuentan como personas aparte.
   function personOf(name, known) {
     const s = spk(name);
-    const m = [s.match(/^(\S+)\s+\p{Ll}/u), s.match(/\sde\s(\S+)$/i)].find((x) => x && known.has(nk(x[1])));
+    const m = s.match(/^(\S+)\s+\p{Ll}/u);
+    if (m && !known.has(nk(m[1]))) return { k: nk(s), name: s };
     return m ? { k: nk(m[1]), name: m[1] } : { k: nk(s), name: s };
   }
   function roster() { // una fila por persona: con foto si la tiene en la biblioteca o en algún nominado
