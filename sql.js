@@ -1,6 +1,7 @@
 // Acceso a Postgres con una interfaz mínima: q(sql, params) -> filas (con .count = filas afectadas), tx(fn), exec(sql), close().
 // - Con DATABASE_URL: Postgres real (Supabase) mediante `pg` y un pool de conexiones.
 // - Sin DATABASE_URL: PGlite (Postgres embebido, en una carpeta local). Mismo SQL, sin instalar nada.
+import fs from 'node:fs';
 import path from 'node:path';
 
 const rowsOf = (rows, count) => { rows = rows ?? []; return Object.assign(rows, { count: count ?? rows.length }); };
@@ -43,6 +44,7 @@ export async function openSql({ url, dataDir }) {
     };
   }
   const { PGlite } = await import('@electric-sql/pglite');
+  fs.mkdirSync(dataDir, { recursive: true }); // PGlite no crea las carpetas padre (npm run seed en un clon limpio)
   const db = new PGlite(path.join(dataDir, 'pgdata'));
   await db.waitReady;
   const wrap = (c) => ({

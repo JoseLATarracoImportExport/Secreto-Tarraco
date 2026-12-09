@@ -74,9 +74,16 @@ setInterval(() => {
 
 // ---------- Utilidades HTTP ----------
 function lanUrl() {
-  for (const list of Object.values(os.networkInterfaces()))
-    for (const i of list || []) if (i.family === 'IPv4' && !i.internal) return `http://${i.address}:${PORT}`;
-  return `http://localhost:${PORT}`;
+  // Se evitan los adaptadores virtuales (WSL, Hyper-V, Docker, VPN...): el móvil no llega a esas IP.
+  const VIRTUAL = /vethernet|wsl|hyper-v|virtualbox|vmware|vbox|docker|veth|br-|tailscale|zerotier|loopback|bluetooth/i;
+  let virtual = '';
+  for (const [name, list] of Object.entries(os.networkInterfaces()))
+    for (const i of list || []) {
+      if (i.family !== 'IPv4' || i.internal) continue;
+      if (VIRTUAL.test(name)) { virtual ||= i.address; continue; }
+      return `http://${i.address}:${PORT}`;
+    }
+  return virtual ? `http://${virtual}:${PORT}` : `http://localhost:${PORT}`;
 }
 const publicUrl = async () => process.env.PUBLIC_URL?.replace(/\/$/, '') || (await store.getSetting('public_url')) || lanUrl();
 

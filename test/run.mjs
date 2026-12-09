@@ -271,6 +271,7 @@ try {
   });
   await t('dos pestañas del mismo dispositivo cuentan una vez; móvil y PC (ids distintos) cuentan dos', async () => {
     const m = rid(), a = rid(), b = rid();
+    await sleep(1100); // deja caducar los sondeos de la prueba anterior (margen de 1 s): si caducan a mitad, el recuento baja y la prueba falla a veces
     const p0 = (await state(m)).present;
     const ctls = [];
     for (const id of [a, a, b]) { const c = new AbortController(); ctls.push(c); fetch(BASE + '/api/events', { signal: c.signal, headers: { 'x-voter': id } }).then(async (r) => { for await (const _ of r.body) {} }).catch(() => {}); }

@@ -480,7 +480,11 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
         await t.q("SELECT 1 FROM settings WHERE key='phase' FOR UPDATE");
         await t.q('DELETE FROM categories WHERE id=$1', [id]);
         const S = await settingsOf(t.q);
-        if (num(S, 'round_cat') === id) { await setSetting('round_cat', 0, t.q); await setSetting('round_ends', 0, t.q); await setSetting('phase', 'lobby', t.q); }
+        if (num(S, 'round_cat') === id) {
+          await setSetting('round_cat', 0, t.q); await setSetting('round_ends', 0, t.q);
+          // En la final o en la espera no se saca a nadie de su pantalla: solo se sale de una ronda en curso
+          if (!['final', 'off', 'lobby'].includes(S.phase)) await setSetting('phase', 'lobby', t.q);
+        }
         for (const p of photos) await rmPhoto(p, t.q);
       });
       bump();
