@@ -81,28 +81,28 @@ body.fan ::selection{background:var(--teal);color:#fff}
 .rhead h1{font-size:clamp(1.45rem,7.2vw,2.3rem);line-height:1.08;margin:2px 0 4px;overflow-wrap:anywhere}
 .rdesc{font-size:.9rem;line-height:1.3;max-height:26dvh;overflow-y:auto;overflow-wrap:anywhere}
 .fan main.rmain{flex:1 1 0;min-height:0;display:flex;padding-top:6px;padding-bottom:10px}
-.fan .nominees{flex:1;min-height:0;width:100%;display:grid;gap:10px;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(min-content,1fr);margin:-18px -20px;padding:22px 20px 26px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;-webkit-mask-image:linear-gradient(#0000,#000 16px,#000 calc(100% - 26px),#0000);mask-image:linear-gradient(#0000,#000 16px,#000 calc(100% - 26px),#0000)}
-.fan .nominees::-webkit-scrollbar{display:none}
-.fan .nominees.n2{grid-template-columns:1fr}
-.fan .nominees.n3 .nom:first-child{grid-column:1/-1}
-.fan .nominees.n3 .nom:first-child .pic{min-height:200px} /* tarjeta ancha: más alta para que quepa la cara entera */
-.fan .nom{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;border:0;padding:0;border-radius:18px;overflow:hidden;background:var(--teal-dark);box-shadow:var(--shadow);transition:transform .4s cubic-bezier(.3,1.5,.5,1),box-shadow .35s,opacity .3s}
-.fan .nominees .nom{box-shadow:0 6px 16px rgba(4,14,24,.45)}
+/* Nominados: una columna de filas (foto cuadrada a la izquierda, nombre y comentario a la derecha). Todo cabe en la pantalla sin scroll y la cara se ve entera, también en iPhone */
+.fan .nominees{flex:1;min-height:0;width:100%;display:grid;gap:10px;grid-template-columns:1fr;grid-auto-rows:minmax(0,1fr);padding:0}
+.fan .nom{--pw:36%;--nf:clamp(1rem,4.6vw,1.3rem);--cl:4;position:relative;display:flex;flex-direction:row;align-items:stretch;height:100%;min-height:0;border:0;padding:0;border-radius:18px;overflow:hidden;background:var(--teal-dark);box-shadow:0 6px 16px rgba(4,14,24,.45);text-align:left;transition:transform .4s cubic-bezier(.3,1.5,.5,1),box-shadow .35s,opacity .3s}
+.fan .nominees.n2 .nom{--pw:42%}
+.fan .nominees.n4 .nom{--pw:30%;--nf:clamp(.95rem,4.2vw,1.15rem);--cl:3}
+.fan .nominees.n5 .nom,.fan .nominees.n6 .nom{--pw:25%;--nf:clamp(.88rem,3.8vw,1.02rem);--cl:2}
+.fan .nominees.n6 .nom{--pw:22%}
 .fan .enter .nom{animation:up .6s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i) * 90ms + 120ms)}
 .fan .nom:hover{border:0}
 .fan .nom:active{transform:scale(.97)}
 .fan .nom.sel{padding:0;border:0;transform:scale(1.03);box-shadow:0 0 0 3px #fff,0 0 0 6px var(--teal),0 0 24px 6px rgba(0,137,150,.7);z-index:2}
 .fan .nominees.has-sel .nom:not(.sel){opacity:.5;transform:scale(.965)}
-.fan .nom .pic{position:relative;display:block;flex:1 1 0;min-height:120px;aspect-ratio:auto;background:none;overflow:hidden}
-.fan .nom .pic img,.fan .nom .pic .ini{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 20%}
+.fan .nom .pic{position:relative;display:block;flex:none;width:var(--pw);min-height:0;background:none;overflow:hidden}
+.fan .nom .pic img,.fan .nom .pic .ini{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 18%}
 .fan .pic img{transition:transform .8s ease}
-.fan .nom.sel .pic img{transform:scale(1.06);transform-origin:50% 20%}
-.fan .ini{border:0;border-radius:0;background:linear-gradient(150deg,var(--teal-dark),var(--teal));color:#fff;font-size:clamp(2.6rem,16vw,4.4rem);font-weight:300}
-/* El nombre va en su propia franja bajo la foto (separado de ella) y se lee entero */
-.fan .nom .nm{flex:none;display:block;margin:0;padding:10px 10px 12px;text-align:center;font-size:clamp(.85rem,3.9vw,1.12rem);line-height:1.15;color:#fff;background:rgba(10,24,36,.94);overflow-wrap:anywhere}
+.fan .nom.sel .pic img{transform:scale(1.06);transform-origin:50% 18%}
+.fan .ini{border:0;border-radius:0;background:linear-gradient(150deg,var(--teal-dark),var(--teal));color:#fff;font-size:clamp(2.2rem,12vw,3.6rem);font-weight:300;display:flex;align-items:center;justify-content:center}
+.fan .nom .nm{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;margin:0;padding:6px 44px 6px 12px;font-size:var(--nf);line-height:1.15;color:#fff;background:rgba(10,24,36,.94);overflow:hidden;overflow-wrap:anywhere}
 .fan .nom.sel .nm{background:var(--teal-dark)}
 .fan .tick{top:9px;right:9px;width:34px;height:34px;border-radius:50%;background:#fff;color:var(--teal-dark);box-shadow:0 4px 14px rgba(0,0,0,.35)}
 .fan .tick .ic{width:20px;height:20px}
+.fan .nom .tick{top:50%;margin-top:-15px;right:10px;width:30px;height:30px}
 .fan .dock{background:linear-gradient(0deg,var(--abyss) 55%,transparent);border:0;padding-top:30px}
 .fan .rd .dock{position:static;flex:none;background:none;padding:0 0 calc(12px + env(safe-area-inset-bottom))}
 .fan .cta{border-radius:16px;min-height:58px;background:linear-gradient(135deg,var(--teal) 0%,var(--teal-dark) 130%);color:#fff;box-shadow:0 10px 30px rgba(0,137,150,.5);position:relative;overflow:hidden;transition:transform .15s,box-shadow .2s}
@@ -236,7 +236,7 @@ body.fan ::selection{background:var(--teal);color:#fff}
 .win-name{font-size:clamp(1.9rem,10vw,2.9rem);margin:14px 0 2px}
 .win-com{font-size:1.05rem;color:#e6f6f8;opacity:.9;margin:0 0 6px;max-width:26ch;margin-inline:auto;line-height:1.25}
 .pcom{font-size:1.1rem;color:#e6f6f8;opacity:.9;text-align:center;max-width:26ch;margin:8px auto 0;line-height:1.25}
-.fan .nom .nm .cm{display:block;font-size:.78em;opacity:.8;margin-top:3px;line-height:1.15}
+.fan .nom .nm .cm{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--cl);overflow:hidden;font-size:.78em;opacity:.8;margin-top:3px;line-height:1.15}
 .enter .win-name{animation:up .7s calc(var(--d,0s) + 1s) backwards,shine 7s linear infinite}
 .win-name i{font-style:normal;font-size:.55em;opacity:.8}
 .win-stat{color:#fff}
