@@ -2,7 +2,7 @@
 # Primero enseña a qué frase va cada archivo (sin subir) y pregunta antes de subir.
 # Uso:  powershell -ExecutionPolicy Bypass -File intro\subir_premios_nuevos.ps1
 param(
-  [string]$Carpeta = 'C:\Users\Yeray\Downloads\07_Audio',
+  [string]$Carpeta = 'C:\Users\Yeray\Downloads\07_Audio\Tarraco Awards\Premios nuevos',
   [string]$Url = 'https://tarraco-awards.onrender.com'
 )
 $ErrorActionPreference = 'Stop'
