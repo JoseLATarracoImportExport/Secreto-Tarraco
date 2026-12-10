@@ -65,7 +65,11 @@
         { "nombre": "Alejandro", "comentario": "Sus Excel tienen más colores que un arcoíris. ¡Si los datos no entran por los ojos, él se encarga de que brillen!" },
         { "nombre": "Susana", "comentario": "Reina de los subrayadores fosforitos. Si algo es importante, lo resalta… ¡y si no lo era, después de pasar por sus rotuladores también lo parece!" },
         { "nombre": "Rafa", "comentario": "Tiene una pantalla de inicio digna de exposición, pero luego le pides un poco de color y se vuelve minimalista. ¡Para él, personalizar sí, pero con sus propias normas!" } ] },
-    { "nombre": "Bombero del Año", "texto": "Porque se pasa la jornada apagando fuegos que otros dejaron encendidos.", "nominados": [] },
+    { "nombre": "Bombero del Año", "texto": "Porque se pasa la jornada apagando fuegos que otros dejaron encendidos.",
+      "nominados": [
+        { "nombre": "Cristi", "comentario": "" },
+        { "nombre": "Cristi", "comentario": "" },
+        { "nombre": "Cristi", "comentario": "" } ] },
     { "nombre": "Jekyll y Mr. Hyde", "antes": "Jekyll i Mr. Hyde", "texto": "Puede tener un día tranquilo y ser la persona más agradable del mundo… pero cuando algo se tuerce, ¡saca todo su carácter! ¡Nunca sabes con qué versión te vas a encontrar!",
       "nominados": [
         { "nombre": "Núria Jame Joan", "comentario": "Por las mañanas mejor no acercarse demasiado… Necesita unas horas para convertirse en persona. ¡La transformación empieza después del primer café!" },
