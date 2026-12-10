@@ -1,0 +1,20 @@
+﻿TEXTOS PARA GRABAR: 3 PREMIOS NUEVOS (6 audios)
+
+Cada premio necesita 2 audios: el titulo y el texto. Se leen tal cual.
+El numero del archivo (NN.mp3) te lo da /admin > Locutor cuando los premios esten creados; no lo adivines.
+Los nominados de estos premios aun no estan: cuando los pongas, cada uno necesitara su audio.
+
+1) TITULO:
+Jekyll i Mr. Hyde
+1) TEXTO:
+Pot tenir un dia tranquil, ser la persona més agradable del món… però quan se li creua alguna cosa, treu tot el caràcter! Mai saps quina versió et trobaràs!
+
+2) TITULO:
+Millor Camuflatge
+2) TEXTO:
+Quan acaba la jornada, costa reconèixer-lo! Té un do especial per integrar-se en l'entorn de treball… i sortir-ne amb un nou look!
+
+3) TITULO:
+Putu Crack
+3) TEXTO:
+És el blanc de totes les bromes, li cau de tot i mai falla a l'hora de respondre. Potser no té pèls a la llengua, però sí molt bon humor!
