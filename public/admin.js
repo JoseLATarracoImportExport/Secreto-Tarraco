@@ -700,7 +700,7 @@
     shell();
     if (!start.es) {
       start.es = new EventSource('/api/events?host=1'); // el admin no cuenta como participante
-      start.es.addEventListener('v', refreshLive);
+      start.es.addEventListener('v', refreshLive); // también llega al empezar/acabar de hablar el locutor
       setInterval(() => document.querySelectorAll('.cd[data-end]').forEach((el) => { el.textContent = mmss(Number(el.dataset.end) - (Date.now() + offset)); }), 250);
       let tk = 0; // durante la presentación se mira cada segundo si el locutor sigue hablando (bloquea «Siguiente nominado»); el resto del tiempo, cada 4 s
       setInterval(() => { if (D && D.phase === 'present' || ++tk % 4 === 0) refreshLive(); }, 1000);

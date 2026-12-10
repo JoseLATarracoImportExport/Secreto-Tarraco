@@ -194,11 +194,13 @@ route('POST', '/api/screen/voice-info', async (req, res) => {
   screenInfo.voices = (Array.isArray(b.voices) ? b.voices : []).slice(0, 40)
     .map((v) => ({ name: String(v.name || '').slice(0, 120), lang: String(v.lang || '').slice(0, 12), neural: !!v.neural })).filter((v) => v.name);
   screenInfo.unlocked = !!b.unlocked;
-  if (!!b.speaking !== !!screenInfo.speaking || !screenInfo.speakingAt) screenInfo.speakingAt = Date.now();
+  const speakChanged = !!b.speaking !== !!screenInfo.speaking;
+  if (speakChanged || !screenInfo.speakingAt) screenInfo.speakingAt = Date.now();
   screenInfo.speaking = !!b.speaking;
   screenInfo.intro = ['playing', 'ended', 'ready'].includes(b.intro) ? b.intro : String(b.intro || '').slice(0, 60);
   if (b.last && typeof b.last === 'object') screenInfo.last = { text: String(b.last.text || '').slice(0, 80), ok: !!b.last.ok, err: String(b.last.err || '').slice(0, 80) };
   screenInfo.at = Date.now();
+  if (speakChanged) broadcast(); // aviso al instante: el admin ve en directo cuándo habla el locutor (misma versión: móviles y pantalla lo ignoran)
   json(res, 200, { ok: true });
 });
 // Locución ya generada para un texto (solo sirve las que existen; 404 → la pantalla usa la voz del navegador)
