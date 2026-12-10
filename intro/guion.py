@@ -12,7 +12,7 @@ VOZ = [
     (3, 10.4, "Esta noche… se hace justicia."),
     (4, 14.0, "Un año de reuniones eternas, mesas con vida propia y modelitos de pasarela."),
     (5, 20.0, "De coletillas que ya son parte del mobiliario… y de relojes que nunca llegan a su hora."),
-    (6, 27.5, "Quince premios. Un solo veredicto."),
+    (6, 27.5, "Dieciocho premios. Un solo veredicto."),
     (7, 31.5, "Y hoy no decide ningún jurado. Decidís vosotros."),
     (8, 37.0, "Sacad el móvil, escanead el código y votad."),
     (9, 42.0, "Habrá risas, habrá nervios… y alguien que se lo tomará demasiado en serio."),
@@ -40,7 +40,8 @@ T_CARDS_END = 27.5
 # Hitos de la animación (los usan vídeo y audio a la vez)
 T_FLASH_OPEN = 6.4      # el haz de luz estalla
 T_JUSTICIA = 10.4       # golpe "se hace justicia"
-T_COUNT0, T_COUNT1 = 27.5, 29.5   # cuenta 0 -> 15
+N_PREMIOS = 18          # cuántos premios tiene la gala (cuenta del vídeo y "PREMIO nn / N")
+T_COUNT0, T_COUNT1 = 27.5, 29.5   # cuenta 0 -> N_PREMIOS
 T_VEREDICTO = 29.8
 T_JURADO = 31.5
 T_DECIDIS = 34.2
@@ -63,9 +64,9 @@ def eventos():
     for i, (t, _) in enumerate(CARDS):
         ev += [(t, "hit", 0.55 if i < 8 else 0.45), (t, "whoosh", 0.35)]
     ev += [(T_CARDS_END, "boom", 0.6)]
-    # cuenta 0->15 con la misma curva que el vídeo
-    for n in range(1, 16):
-        ev.append((T_COUNT0 + (T_COUNT1 - T_COUNT0) * (1 - (1 - n / 15.0) ** 0.5), "tick", 0.6))
+    # cuenta 0->N_PREMIOS con la misma curva que el vídeo
+    for n in range(1, N_PREMIOS + 1):
+        ev.append((T_COUNT0 + (T_COUNT1 - T_COUNT0) * (1 - (1 - n / N_PREMIOS) ** 0.5), "tick", 0.6))
     ev += [(T_VEREDICTO, "hit", 0.7), (T_JURADO, "whoosh", 0.4), (33.0, "tick", 0.8), (T_DECIDIS, "boom", 0.85), (T_DECIDIS - 0.6, "whoosh", 0.6)]
     ev += [(T_PHONE - 0.8, "whoosh", 0.5), (T_PHONE, "hit", 0.4), (T_TAP, "pop", 0.8), (40.9, "sparkle", 0.6)]
     for k in range(10):

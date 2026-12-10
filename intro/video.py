@@ -168,7 +168,7 @@ def card(t, fg, d):
     cx = 960 + (1 - e) * -70; sc = 1 + 0.10 * (1 - e)
     n = NUM.get(name, i + 1)
     put(fg, "%02d" % n, 760, 1500, 560, "L", 0, 0.07 * alpha, 1)
-    put(fg, "PREMIO %02d / 15" % n, 34, 960, 330, "R", 16, 0.8 * alpha)
+    put(fg, "PREMIO %02d / %d" % (n, N_PREMIOS), 34, 960, 330, "R", 16, 0.8 * alpha)
     lines = wrap2(name, "L", 140, 0, 1600)
     ys = [540] if len(lines) == 1 else [465, 625]
     for ln, y in zip(lines, ys):
@@ -254,8 +254,8 @@ def frame(t):
     if T_CARDS_END <= t < 36.6:
         ex = 1 - ramp(t, 35.9, 36.5)
         if t < T_DECIDIS + 2.2:
-            u = clamp((t - T_COUNT0) / (T_COUNT1 - T_COUNT0)); n = int(15 * (1 - (1 - u) ** 2) + 1e-6) if t >= T_COUNT0 else 0
-            tn = T_COUNT0 + (T_COUNT1 - T_COUNT0) * (1 - (1 - n / 15.0) ** 0.5)
+            u = clamp((t - T_COUNT0) / (T_COUNT1 - T_COUNT0)); n = int(N_PREMIOS * (1 - (1 - u) ** 2) + 1e-6) if t >= T_COUNT0 else 0
+            tn = T_COUNT0 + (T_COUNT1 - T_COUNT0) * (1 - (1 - n / N_PREMIOS) ** 0.5)
             bump = 0.07 * math.exp(-(t - tn) * 12) if n > 0 else 0
             mv = eo(ramp(t, T_VEREDICTO, T_VEREDICTO + 0.9)); sc = (1 + bump) * (1 - 0.72 * mv); y = 500 - 330 * mv
             al = 1 - 0.55 * mv - ramp(t, T_JURADO - 0.2, T_JURADO + 0.2)
