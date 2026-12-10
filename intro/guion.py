@@ -12,7 +12,7 @@ VOZ = [
     (3, 10.4, "Esta noche… se hace justicia."),
     (4, 14.0, "Un año de reuniones eternas, mesas con vida propia y modelitos de pasarela."),
     (5, 20.0, "De coletillas que ya son parte del mobiliario… y de relojes que nunca llegan a su hora."),
-    (6, 27.5, "Dieciocho premios. Un solo veredicto."),
+    (6, 27.5, "Dieciséis premios. Un solo veredicto."),
     (7, 31.5, "Y hoy no decide ningún jurado. Decidís vosotros."),
     (8, 37.0, "Sacad el móvil, escanead el código y votad."),
     (9, 42.0, "Habrá risas, habrá nervios… y alguien que se lo tomará demasiado en serio."),
@@ -28,8 +28,8 @@ CARDS = [
     (17.0, "Optimismo nivel experto"),
     (18.5, "El Daddy Yankee de la oficina"),
     (20.0, "Marca registrada: edición sonora"),
-    (21.5, "Plantilla con patas"),
-    (23.0, "Si respira, se puede vender"),
+    (21.5, "Doble vida Awards"),
+    (23.0, "Sobradez nivel experto"),
     (24.0, "Reloj sin cobertura"),
     (25.5, "Madridismo sin fronteras"),
     (26.0, "La dulce tentación"),
@@ -40,7 +40,7 @@ T_CARDS_END = 27.5
 # Hitos de la animación (los usan vídeo y audio a la vez)
 T_FLASH_OPEN = 6.4      # el haz de luz estalla
 T_JUSTICIA = 10.4       # golpe "se hace justicia"
-N_PREMIOS = 18          # cuántos premios tiene la gala (cuenta del vídeo y "PREMIO nn / N")
+N_PREMIOS = 16          # cuántos premios tiene la gala (cuenta del vídeo y "PREMIO nn / N")
 T_COUNT0, T_COUNT1 = 27.5, 29.5   # cuenta 0 -> N_PREMIOS
 T_VEREDICTO = 29.8
 T_JURADO = 31.5

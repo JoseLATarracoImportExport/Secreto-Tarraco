@@ -17,8 +17,8 @@ TEAL = np.array([0, 137, 150], np.float32); GLOW = np.array([126, 211, 220], np.
 
 NUM = {"El Daddy Yankee de la oficina": 1, "El imperio de los folios": 2, "La pasarela tiene nombre propio": 3, "Google tiene competencia": 4,
        "Optimismo nivel experto": 5, "Sobradez nivel experto": 6, "Madridismo sin fronteras": 7, "La dulce tentación": 8, "Doble vida Awards": 9,
-       "Reloj sin cobertura": 10, "Si respira, se puede vender": 11, "Marca registrada: edición sonora": 12, "Plantilla con patas": 13,
-       "El arcoíris tiene competencia": 14, "Una y nos vamos… Awards": 15}
+       "Reloj sin cobertura": 10, "Marca registrada: edición sonora": 11, "El arcoíris tiene competencia": 12, "Bombero del Año": 13,
+       "Jekyll y Mr. Hyde": 14, "Putu Crack": 15, "Una y nos vamos… Awards": 16}
 
 # ---------- utilidades ----------
 def clamp(x, a=0.0, b=1.0): return max(a, min(b, x))

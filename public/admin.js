@@ -269,7 +269,7 @@
             <button class="th" data-a="photo" aria-label="Cambiar foto de ${esc(n.name)}">${n.photo ? `<img src="${esc(n.photo)}" alt="" style="width:100%;height:100%;object-fit:cover">` : `<span class="ini">${esc(n.name.slice(0, 1).toUpperCase())}</span>`}</button>
             <div class="nf">
               <label class="fl sm">Nombre<input type="text" data-f="nname" value="${esc(n.name)}" maxlength="60"></label>
-              <label class="fl sm">Comentario <small>(opcional)</small><input type="text" data-f="ncomment" value="${esc(n.comment || '')}" maxlength="120" placeholder="p. ej. por barranquismo sin cuerda"></label>
+              <label class="fl sm">Comentario <small>(opcional)</small><input type="text" data-f="ncomment" value="${esc(n.comment || '')}" maxlength="200" placeholder="p. ej. por barranquismo sin cuerda"></label>
               <div class="say">${sayLine(saidOf(n.name, n.comment))}${n.photo ? '' : ' <span class="tag warn">Sin foto</span>'}</div>
             </div>
             <div class="acts">
@@ -281,7 +281,7 @@
           ${c.nominees.length < 4 && D.people.some((p) => !c.nominees.some((n) => spk(n.name).toLowerCase() === p.name.toLowerCase()))
             ? `<div class="nrow add"><select aria-label="Añadir desde la biblioteca" data-f="addperson">${D.people.filter((p) => !c.nominees.some((n) => spk(n.name).toLowerCase() === p.name.toLowerCase())).map((p) => `<option value="${p.id}">${esc(p.name)}${p.photo ? '' : ' (sin foto)'}</option>`).join('')}</select><button class="btn sm go" data-a="addfromlib">Añadir de la biblioteca</button></div>` : ''}
           ${c.nominees.length < 4
-            ? `<div class="nrow add"><div class="nf two"><input type="text" aria-label="Nuevo nominado" data-f="addnom" placeholder="+ Nuevo nominado (${c.nominees.length}/4)" maxlength="60"><input type="text" aria-label="Comentario del nuevo nominado" data-f="addcomment" placeholder="Comentario (opcional)" maxlength="120"></div><button class="btn sm go" data-a="addnom">Añadir</button></div>`
+            ? `<div class="nrow add"><div class="nf two"><input type="text" aria-label="Nuevo nominado" data-f="addnom" placeholder="+ Nuevo nominado (${c.nominees.length}/4)" maxlength="60"><input type="text" aria-label="Comentario del nuevo nominado" data-f="addcomment" placeholder="Comentario (opcional)" maxlength="200"></div><button class="btn sm go" data-a="addnom">Añadir</button></div>`
             : '<p class="muted" style="margin:4px 0 0">Máximo de 4 nominados alcanzado.</p>'}
         </div></details>`).join('') || '<p class="muted">Aún no hay premios.</p>'}`;
   }

@@ -308,6 +308,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       people,
       allowChange: S.allow_change === '1',
       publicUrl: S.public_url || '',
+      commentMax: 200,
       hiddenPeople: (() => { try { return JSON.parse(S.hidden_people || '[]'); } catch { return []; } })(),
       totalVotes: tot[0].c,
       voters: tot[0].v,
@@ -507,7 +508,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
         if (!p) throw new HttpError(404, 'Persona no encontrada.');
         name = p.name; photo = p.photo;
       }
-      name = clean(name, 60); comment = clean(comment, 120);
+      name = clean(name, 60); comment = clean(comment, 200);
       if (!name) throw new HttpError(400, 'El nombre es obligatorio.');
       try {
         const id = await db.tx(async (t) => {
@@ -526,7 +527,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       const n = await nomOr404(id);
       name = name === undefined ? n.name : clean(name, 60);
       if (!name) throw new HttpError(400, 'El nombre es obligatorio.');
-      await q('UPDATE nominees SET name=$1, comment=$2 WHERE id=$3', [name, comment === undefined ? n.comment : clean(comment, 120), id]);
+      await q('UPDATE nominees SET name=$1, comment=$2 WHERE id=$3', [name, comment === undefined ? n.comment : clean(comment, 200), id]);
       bump();
     },
     // Separa "Adela, por barranquismo" en nombre "Adela" + comentario. No toca grupos, nombres sin coma ni los que ya tienen comentario;
@@ -536,7 +537,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       const todo = [], skipped = [];
       for (const r of rows) {
         if (!r.name.includes(',') || isGroup(r.name)) continue;
-        const i = r.name.indexOf(','), name = clean(r.name.slice(0, i), 60), comment = clean(r.name.slice(i + 1), 120);
+        const i = r.name.indexOf(','), name = clean(r.name.slice(0, i), 60), comment = clean(r.name.slice(i + 1), 200);
         if (name && comment && voiceText(name, comment) === voiceText(r.name)) todo.push([r.id, name, comment]); else skipped.push(r.name);
       }
       if (todo.length) {

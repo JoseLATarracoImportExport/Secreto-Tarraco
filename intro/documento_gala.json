@@ -1,0 +1,85 @@
+{
+  "_nota": "Gala según el documento de la jefa (orden final). 'antes' = nombre anterior del premio/nominado para renombrarlo conservando foto y audios. 'texto' ausente = no se toca.",
+  "ocultar": ["Si respira, se puede vender", "Plantilla con patas", "Millor Camuflatge"],
+  "premios": [
+    { "nombre": "El Daddy Yankee de la oficina", "texto": "Para ese compañero que cuando llega el viernes cambia el chip: lleva el ritmo en las venas y está siempre preparado para montar la fiesta.",
+      "nominados": [
+        { "nombre": "Tomas", "comentario": "dj musica para animar el viernes" },
+        { "nombre": "Susana", "comentario": "que no pare la fiesta" },
+        { "nombre": "Sun", "comentario": "no la hemos visto bailar pero sabemos que le gusta la fiesta" } ] },
+    { "nombre": "El imperio de los folios", "texto": "Para la compañera cuya mesa parece tener vida propia entre documentos, carpetas y montañas de papeles. ¡Pero que nunca pierde nada… o casi nada!",
+      "nominados": [
+        { "nombre": "Nuria M.", "comentario": "" },
+        { "nombre": "La mesa de Nuria M.", "comentario": "", "antes": "La mesa de Nuria" },
+        { "nombre": "La silla de Nuria M.", "comentario": "", "antes": "La silla de Nuria" } ] },
+    { "nombre": "La pasarela tiene nombre propio", "texto": "Para la compañera que nunca deja de sorprendernos con sus modelitos, combinaciones y estilismos. ¡Cada día un desfile y cada jornada una nueva colección!",
+      "nominados": [
+        { "nombre": "Irina", "comentario": "Creadora de tendencias. Si hay alguien que convierte cualquier modelito en un lookazo, es ella." },
+        { "nombre": "Viresh", "comentario": "Embajador oficial de una única marca de camisas. ¿Para qué cambiar si ya has encontrado tu uniforme?" },
+        { "nombre": "Manuel", "comentario": "Arturo Fernández se queda en aprendiz a su lado. ¡El auténtico galán de Tarraco, puro estilo y chulería!" } ] },
+    { "nombre": "Google tiene competencia", "texto": "Para quien siempre tiene respuesta para todo y parece tener una enciclopedia en la cabeza.",
+      "nominados": [
+        { "nombre": "Rafa", "comentario": "El chico para todo. Si hay un marrón, un problema o algo imposible de solucionar… ¡Rafa ya está en camino!" },
+        { "nombre": "Cristi", "comentario": "¡Socorro! Siempre aparece cuando más la necesitas… o cuando menos te lo esperas." },
+        { "nombre": "Melchor", "comentario": "El apañamiento tiene nombre propio: Melchor. Si no se puede arreglar, seguro que él encuentra la manera de dejarlo medio funcionando. ¡Un auténtico manitas!" } ] },
+    { "nombre": "Optimismo nivel experto", "texto": "Para esa persona que siempre tiene una sonrisa, contagia buen rollo y consigue que hasta los lunes parezcan menos lunes",
+      "nominados": [
+        { "nombre": "Sebas", "comentario": "por trabajar os hará libres" },
+        { "nombre": "Tomas", "comentario": "Holaaaa bon diaaa" },
+        { "nombre": "Susana", "comentario": "por sus Holiii y grache" } ] },
+    { "nombre": "Sobradez nivel experto", "texto": "Para quien pasea con más estilo que una pasarela de Milán. ¡Actitud, seguridad y mucho flow!",
+      "nominados": [
+        { "nombre": "Jonatan", "comentario": "Soria el semidios" },
+        { "nombre": "Jordi", "comentario": "ya tú sabe" },
+        { "nombre": "Melchor y su razón", "comentario": "" },
+        { "nombre": "Nuria M.", "comentario": "salvo error" } ] },
+    { "nombre": "Madridismo sin fronteras", "texto": "Para quien lleva el escudo del Real Madrid en el corazón, vive cada partido como una final y no pierde ocasión de recordar quién es el mejor equipo del mundo. ¡Hala Madrid!",
+      "nominados": [
+        { "nombre": "Manuel", "comentario": "No le llames si ha perdido el Madrid. Mejor dejar pasar el luto futbolístico… ¡por su bien y por el tuyo!" },
+        { "nombre": "Abdel", "comentario": "Siempre fiel a su Madrid. Pase lo que pase, gane o pierda… ¡Hala Madrid hasta la muerte!" },
+        { "nombre": "Viresh", "comentario": "Tiene el corazón dividido… o eso dice. Va a más partidos del Barça que de su Madrid." } ] },
+    { "nombre": "La dulce tentación", "texto": "Para quien tiene un estómago sin fondo y una debilidad irrefrenable por los dulces. Si hay donuts, bollos o chocolate de por medio, ¡que nadie se interponga! Homer Simpson tiene competencia.",
+      "nominados": [
+        { "nombre": "Susana", "comentario": "Su mesa no es una mesa, es una despensa de chocolate. ¡Siempre tiene una reserva secreta para cualquier emergencia dulce!" },
+        { "nombre": "Jordi Roca", "comentario": "No sabemos si viene por trabajo o por comida, pero donde hay algo para picar… ¡Jordi siempre aparece!" },
+        { "nombre": "Jordi Dalmau", "comentario": "Su frase estrella: «Me marcho, que si no, no paro». ¡Sabe cuándo empieza la fiesta, pero sobre todo cuándo tiene que escapar!" } ] },
+    { "nombre": "Doble vida Awards", "texto": "Para quien fuera del trabajo esconde un talento, afición o actividad que pocos conocen. Porque detrás de esa cara de trabajador/a ejemplar… ¡hay toda una vida secreta!",
+      "nominados": [
+        { "nombre": "Núria J.", "comentario": "Lleva a Sergio Dalma en el corazón… y probablemente en bucle en la playlist. ¡Una fan de las que no se rinden!" },
+        { "nombre": "Jordi", "comentario": "No necesita focos ni escenario, nació para brillar. ¡La superestrella de Tarraco tiene nombre propio!" },
+        { "nombre": "Adela", "comentario": "Lo suyo es la aventura extrema: barranquismo sin cuerda y sin miedo a nada. ¡La adrenalina le corre por las venas!" } ] },
+    { "nombre": "Reloj sin cobertura", "texto": "Para quien vive en una zona horaria diferente al resto de la plantilla. Su reloj siempre va a su ritmo y la puntualidad es más bien una sugerencia. ¡Más vale tarde que nunca!",
+      "nominados": [
+        { "nombre": "Amine", "comentario": "¿Alguien sabe a qué hora trabaja? Porque encontrarlo es más difícil que cuadrar una reunión con toda la plantilla." },
+        { "nombre": "Melchor", "comentario": "Su puntualidad es legendaria: «Yo llego a menos tres». ¡Ni antes ni después, siempre apurando hasta el último segundo!" },
+        { "nombre": "Cristi", "comentario": "Lo de Mallorca y aquel taxi que la llevó al restaurante ya es historia. ¡Hay viajes que merecen su propia película!" },
+        { "nombre": "David", "comentario": "Sus out en la convención ya son marca registrada. ¡Siempre desaparece del mapa!" } ] },
+    { "nombre": "Marca registrada: edición sonora", "texto": "Para quien tiene una palabra, expresión o sonidito que ya forma parte del mobiliario de la empresa. No hace falta mirar quién habla… ¡su coletilla lo delata!",
+      "nominados": [
+        { "nombre": "Abdel", "comentario": "por tititata" },
+        { "nombre": "David", "comentario": "por el d’esto" },
+        { "nombre": "Viresh", "comentario": "por good good good, super super tous" },
+        { "nombre": "Melchor", "comentario": "por un comentario o no reventaras como el pantano de tous" } ] },
+    { "nombre": "El arcoíris tiene competencia", "texto": "Para quien tiene todo perfectamente identificado, etiquetado y subrayado en todos los colores imaginables. ¡En su mesa no se pierde nada, porque hasta los bolígrafos tienen nombre y apellidos!",
+      "nominados": [
+        { "nombre": "Alejandro", "comentario": "Sus Excel tienen más colores que un arcoíris. ¡Si los datos no entran por los ojos, él se encarga de que brillen!" },
+        { "nombre": "Susana", "comentario": "Reina de los subrayadores fosforitos. Si algo es importante, lo resalta… ¡y si no lo era, después de pasar por sus rotuladores también lo parece!" },
+        { "nombre": "Rafa", "comentario": "Tiene una pantalla de inicio digna de exposición, pero luego le pides un poco de color y se vuelve minimalista. ¡Para él, personalizar sí, pero con sus propias normas!" } ] },
+    { "nombre": "Bombero del Año", "texto": "Porque se pasa la jornada apagando fuegos que otros dejaron encendidos.", "nominados": [] },
+    { "nombre": "Jekyll y Mr. Hyde", "antes": "Jekyll i Mr. Hyde", "texto": "Puede tener un día tranquilo y ser la persona más agradable del mundo… pero cuando algo se tuerce, ¡saca todo su carácter! ¡Nunca sabes con qué versión te vas a encontrar!",
+      "nominados": [
+        { "nombre": "Núria Jame Joan", "comentario": "Por las mañanas mejor no acercarse demasiado… Necesita unas horas para convertirse en persona. ¡La transformación empieza después del primer café!" },
+        { "nombre": "Sun", "comentario": "De la tranquilidad al carácter en cero coma. Su lema es claro: «¡No me lleves la contraria!». Porque cambiar de opinión está bien, pero llevarle la contraria ya es otro nivel." },
+        { "nombre": "Imma", "comentario": "Si tengo más de 20 camiones, no me llames… porque como me llames, ¡te puedes morir! Una transformación de persona a dragón en tiempo récord." } ] },
+    { "nombre": "Putu Crack", "texto": "Es el blanco de todas las bromas, le cae de todo y nunca falla a la hora de responder. Puede que no tenga pelos en la lengua, ¡pero sí muchísimo sentido del humor!",
+      "nominados": [
+        { "nombre": "Melchor", "comentario": "donde esta mi coche hijos de puta" },
+        { "nombre": "Melchor", "comentario": "ara porqué no arranca el toro" },
+        { "nombre": "Melchor", "comentario": "los calzoncillos" } ] },
+    { "nombre": "Una y nos vamos… Awards",
+      "nominados": [
+        { "nombre": "Ester", "comentario": "Siempre tiene respuesta para todo y nunca deja una copa sin contestar… aunque al día siguiente no recuerde ni la pregunta. ¡La memoria se queda por el camino!" },
+        { "nombre": "Imma, Cristi y Melchor", "comentario": "Los viernes son sagrados y las copas también. ¡Si hay que inaugurar el fin de semana, se inaugura como Dios manda!" },
+        { "nombre": "David", "comentario": "Sin fin… como sus ganas de fiesta y su capacidad para alargar una noche. ¡Cuando los demás dicen basta, él todavía está calentando!" } ] }
+  ]
+}
