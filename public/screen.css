@@ -59,9 +59,9 @@ body.scr{font-size:1rem}
 .scr .reveal .wp .crown svg{width:11vmin;height:auto}
 .scr .reveal .wp .crown{top:-8.5vmin}
 .scr .reveal .win-name{font-size:clamp(3rem,9vmin,8rem);margin:3vmin 0 1vmin}
-.scr .reveal .win-com{font-size:clamp(1.3rem,3.2vmin,2.6rem);max-width:none;margin:0 0 1.4vmin}
+.scr .reveal .win-com{font-size:clamp(1.5rem,4vmin,3rem);max-width:none;margin:0 0 1.4vmin}
 .scr .pres .pcom{font-size:clamp(1.5rem,4vmin,3.2rem);text-align:left;margin:1vmin 0 0;max-width:30ch}
-.scr .card2 .nm .cm{display:block;font-size:.6em;opacity:.85;margin-top:.3vmin;line-height:1.15}
+.scr .card2 .nm .cm{display:block;font-size:.72em;opacity:.9;margin-top:.3vmin;line-height:1.15}
 @media (max-aspect-ratio:1/1){.scr .pres .pcom{text-align:center;margin-inline:auto}}
 .scr .reveal .win-stat{font-size:1.9rem}
 .scr .reveal .win-stat b{font-size:3.4rem}
