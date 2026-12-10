@@ -128,7 +128,6 @@
         <p class="win-kicker">${tie ? '¡Empate!' : '¡Y el ganador es…!'}</p>
         <div class="win-pics">${win.map((n) => `<div class="wp"><span class="crown" aria-hidden="true">${CROWN}</span><span class="pic">${avatar(n)}</span></div>`).join('')}</div>
         <h2 class="metal win-name ${win.map((n) => n.name).join(' y ').length > 60 ? 'xl' : win.map((n) => n.name).join(' y ').length > 28 ? 'l' : ''}">${win.map((n) => esc(n.name)).join(' <i>y</i> ')}</h2>
-        ${win.some((n) => n.comment) ? `<p class="win-com">${win.map((n) => esc(n.comment)).filter(Boolean).join(' · ')}</p>` : ''}
         <p class="win-stat"><b data-k="w${cat.id}" data-v="${win[0].votes}">${prevV['w' + cat.id] ?? 0}</b> ${plural(win[0].votes, 'voto', 'votos')} · ${win[0].pct} %</p></section>
       <div class="side"><h2>${rest.length ? 'El resto de nominados' : ''}</h2>
         <ul class="res">${rest.map(row).join('')}</ul>
@@ -169,7 +168,7 @@
         const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
         // locución de presentador: primero la frase, una pausa y después el nombre
         setTimeout(() => say(w.length > 1 ? '¡Empate!' : 'Y el ganador es…'), 700);
-        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', ...heard(n)] : heard(n)))), 3250);
+        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', ...heard(n).slice(0, 1)] : heard(n).slice(0, 1)))) /* ganador: solo el nombre, sin comentario */, 3250);
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
         sfx(n ? 'nominee' : 'category');

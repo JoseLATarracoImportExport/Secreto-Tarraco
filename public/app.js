@@ -209,7 +209,6 @@
         <p class="win-kicker">${tie ? '¡Empate!' : '¡Y el ganador es…!'}</p>
         <div class="win-pics">${win.map((n) => `<div class="wp"><span class="crown" aria-hidden="true">${CROWN}</span><span class="pic">${avatar(n)}</span></div>`).join('')}</div>
         <h2 class="metal win-name">${win.map((n) => esc(n.name)).join(' <i>y</i> ')}</h2>
-        ${win.some((n) => n.comment) ? `<p class="win-com">${win.map((n) => esc(n.comment)).filter(Boolean).join(' · ')}</p>` : ''}
         <p class="win-stat"><b data-k="w${cat.id}" data-v="${win[0].votes}">${prevV['w' + cat.id] ?? 0}</b> ${plural(win[0].votes, 'voto', 'votos')} · ${win[0].pct} %${win.some((n) => n.id === r.voted) ? ' · <span class="you-w">¡Tu voto ha ganado!</span>' : ''}</p>
       </section>` : '<p class="win-kicker none">Nadie ha votado en esta ronda</p>';
     return `<div class="view rv ${win.length ? 'has-win' : ''}">
