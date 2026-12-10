@@ -3,6 +3,7 @@
   const root = document.getElementById('root');
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (s, r = document) => r.querySelector(s);
+  let lastLiveSig = null;
   let D = null, tab = 'gala', pendingNominee = null, pendingPerson = null, loggedIn = false, offset = 0;
   const LS = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
   tab = LS.get('adm_tab') || 'gala';
@@ -686,6 +687,9 @@
     try {
       await load();
       renderHead();
+      const sig = D.phase === 'present' ? [D.presIdx, D.roundCat, !!(D.screen && D.screen.speaking)].join() : null; // en la presentación solo se redibuja si cambia algo (se consulta cada segundo)
+      if (sig !== null && sig === lastLiveSig) return;
+      lastLiveSig = sig;
       if (tab === 'cats' || tab === 'people') return; // no pisar ediciones en curso
       if (root.contains(document.activeElement) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
       renderTab();
@@ -698,7 +702,8 @@
       start.es = new EventSource('/api/events?host=1'); // el admin no cuenta como participante
       start.es.addEventListener('v', refreshLive);
       setInterval(() => document.querySelectorAll('.cd[data-end]').forEach((el) => { el.textContent = mmss(Number(el.dataset.end) - (Date.now() + offset)); }), 250);
-      setInterval(refreshLive, 4000);
+      let tk = 0; // durante la presentación se mira cada segundo si el locutor sigue hablando (bloquea «Siguiente nominado»); el resto del tiempo, cada 4 s
+      setInterval(() => { if (D && D.phase === 'present' || ++tk % 4 === 0) refreshLive(); }, 1000);
     }
   }
   (async () => {
