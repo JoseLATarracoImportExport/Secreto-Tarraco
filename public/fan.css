@@ -85,6 +85,7 @@ body.fan ::selection{background:var(--teal);color:#fff}
 .fan .nominees::-webkit-scrollbar{display:none}
 .fan .nominees.n2{grid-template-columns:1fr}
 .fan .nominees.n3 .nom:first-child{grid-column:1/-1}
+.fan .nominees.n3 .nom:first-child .pic{min-height:200px} /* tarjeta ancha: más alta para que quepa la cara entera */
 .fan .nom{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;border:0;padding:0;border-radius:18px;overflow:hidden;background:var(--teal-dark);box-shadow:var(--shadow);transition:transform .4s cubic-bezier(.3,1.5,.5,1),box-shadow .35s,opacity .3s}
 .fan .nominees .nom{box-shadow:0 6px 16px rgba(4,14,24,.45)}
 .fan .enter .nom{animation:up .6s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i) * 90ms + 120ms)}
@@ -93,9 +94,9 @@ body.fan ::selection{background:var(--teal);color:#fff}
 .fan .nom.sel{padding:0;border:0;transform:scale(1.03);box-shadow:0 0 0 3px #fff,0 0 0 6px var(--teal),0 0 24px 6px rgba(0,137,150,.7);z-index:2}
 .fan .nominees.has-sel .nom:not(.sel){opacity:.5;transform:scale(.965)}
 .fan .nom .pic{position:relative;display:block;flex:1 1 0;min-height:120px;aspect-ratio:auto;background:none;overflow:hidden}
-.fan .nom .pic img,.fan .nom .pic .ini{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0}
+.fan .nom .pic img,.fan .nom .pic .ini{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 20%}
 .fan .pic img{transition:transform .8s ease}
-.fan .nom.sel .pic img{transform:scale(1.06);transform-origin:50% 0}
+.fan .nom.sel .pic img{transform:scale(1.06);transform-origin:50% 20%}
 .fan .ini{border:0;border-radius:0;background:linear-gradient(150deg,var(--teal-dark),var(--teal));color:#fff;font-size:clamp(2.6rem,16vw,4.4rem);font-weight:300}
 /* El nombre va en su propia franja bajo la foto (separado de ella) y se lee entero */
 .fan .nom .nm{flex:none;display:block;margin:0;padding:10px 10px 12px;text-align:center;font-size:clamp(.85rem,3.9vw,1.12rem);line-height:1.15;color:#fff;background:rgba(10,24,36,.94);overflow-wrap:anywhere}
