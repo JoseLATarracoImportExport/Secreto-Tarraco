@@ -232,6 +232,8 @@
   }
 
   const saidOf = (n, comment) => (comment ? `${n}, ${comment}` : String(n)).replace(/["“”]/g, '').replace(/\s+/g, ' ').trim(); // lo que dice el locutor (igual que voiceText en db.js)
+  // Lo que dirá el locutor: busca la frase en la lista real del servidor y dice si el audio existe (con botón para escucharlo)
+  const sayLine = (text) => { const l = (D.voiceClips?.lines || []).find((x) => x.text === text); return `🔊 «${esc(text)}» ` + (!l ? '<span class="tag off">premio oculto: no se lee</span>' : l.ready ? `<button class="btn sm" data-a="playtext" data-t="${esc(text)}">▶ Escuchar</button>` : '<span class="tag warn">Falta el audio</span>'); };
   function catTags(c) {
     const k = c.nominees.length, nofoto = c.nominees.filter((n) => !n.photo).length;
     return [
@@ -252,7 +254,8 @@
         <summary><span class="no">${String(i + 1).padStart(2, '0')}</span><span class="nm">${esc(c.name)}</span><span class="tags">${catTags(c)}</span></summary>
         <div class="chead"><div class="f">
           <label class="fl">Nombre del premio<input type="text" data-f="name" value="${esc(c.name)}" maxlength="80" placeholder="Nombre del premio"></label>
-          <label class="fl">Texto del premio <small>(sale en pantalla y lo lee el locutor)</small><textarea data-f="desc" rows="2" maxlength="200" placeholder="Frase divertida / descripción">${esc(c.description)}</textarea></label></div>
+          <label class="fl">Texto del premio <small>(sale en pantalla y lo lee el locutor)</small><textarea data-f="desc" rows="2" maxlength="200" placeholder="Frase divertida / descripción">${esc(c.description)}</textarea></label>
+          <div class="say">${sayLine(c.name)}</div>${c.description ? `<div class="say">${sayLine(c.description)}</div>` : ''}</div>
           <div class="acts v">
             <button class="btn sm" data-a="catup" ${i === 0 ? 'disabled' : ''} aria-label="Subir de posición">↑ Subir</button>
             <button class="btn sm" data-a="catdown" ${i === D.categories.length - 1 ? 'disabled' : ''} aria-label="Bajar de posición">↓ Bajar</button>
@@ -267,7 +270,7 @@
             <div class="nf">
               <label class="fl sm">Nombre<input type="text" data-f="nname" value="${esc(n.name)}" maxlength="60"></label>
               <label class="fl sm">Comentario <small>(opcional)</small><input type="text" data-f="ncomment" value="${esc(n.comment || '')}" maxlength="120" placeholder="p. ej. por barranquismo sin cuerda"></label>
-              <div class="say">🔊 Se oirá: «${esc(saidOf(n.name, n.comment))}»${n.photo ? '' : ' <span class="tag warn">Sin foto</span>'}</div>
+              <div class="say">${sayLine(saidOf(n.name, n.comment))}${n.photo ? '' : ' <span class="tag warn">Sin foto</span>'}</div>
             </div>
             <div class="acts">
               <button class="btn sm" data-a="nomup" ${j === 0 ? 'disabled' : ''} aria-label="Subir nominado">↑</button>
@@ -471,6 +474,7 @@
           a.download = 'frases-locutor.txt'; a.click();
           break;
         }
+        case 'playtext': new Audio('/api/voice/clip?t=' + encodeURIComponent(el.dataset.t) + '&r=' + Date.now()).play().catch(() => toast('No se pudo reproducir')); break;
         case 'playclip': new Audio('/api/voice/clip?t=' + encodeURIComponent(D.voiceClips.lines[Number(el.dataset.i)].text) + '&r=' + Date.now()).play().catch(() => toast('No se pudo reproducir')); break;
         case 'intro-play': {
           await api('/api/admin/gala', 'POST', { intro: 'play' }); toast('Enviada a la pantalla grande…', true);
