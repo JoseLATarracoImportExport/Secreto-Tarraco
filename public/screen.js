@@ -257,13 +257,15 @@
   };
   async function playClips(list, my, hooks = {}) { // hooks[texto](audio): se llama cuando empieza a sonar esa frase (o con null si no suena)
     const flush = () => Object.values(hooks).forEach((h) => h(null));
-    for (const t of list) {
+    // Se piden todos los mp3 a la vez (sin esperas de red entre frases) y cada frase deja paso a la siguiente justo antes de acabar: el final de un mp3 es silencio (>0,12 s), así nombre y comentario suenan seguidos
+    const els = list.map((t) => { const a = new Audio('/api/voice/clip?t=' + encodeURIComponent(t)); a.preload = 'auto'; return a; });
+    for (const [i, t] of list.entries()) {
       if (my !== token) return true;
-      const a = new Audio('/api/voice/clip?t=' + encodeURIComponent(t)), hk = hooks[t]; let started = false;
+      const a = els[i], hk = hooks[t]; let started = false;
       audio = a;
       if (hk) a.addEventListener('playing', () => { started = true; delete hooks[t]; hk(a); }, { once: true });
       // '' = sonó bien; si no, el motivo (NotAllowedError = el navegador bloquea el sonido hasta que hagas clic en la página)
-      const err = await new Promise((res) => { a.onended = () => res(''); a.onerror = () => res('error de audio ' + (a.error ? a.error.code : '?')); a.play().catch((e) => res((e && e.name) || 'bloqueado')); });
+      const err = await new Promise((res) => { a.addEventListener('playing', () => { if (i < list.length - 1 && isFinite(a.duration)) setTimeout(() => res(''), Math.max(0, (a.duration - a.currentTime - 0.12) * 1000)); }, { once: true }); a.onended = () => res(''); a.onerror = () => res('error de audio ' + (a.error ? a.error.code : '?')); a.play().catch((e) => res((e && e.name) || 'bloqueado')); });
       lastPlay = { text: t, ok: !err, err };
       reportVoices();
       if (hk && !started) { delete hooks[t]; hk(null); }
