@@ -29,7 +29,7 @@
         { "nombre": "Susana", "comentario": "por sus Holiii y grache" } ] },
     { "nombre": "Sobradez nivel experto", "texto": "Para quien pasea con más estilo que una pasarela de Milán. ¡Actitud, seguridad y mucho flow!",
       "nominados": [
-        { "nombre": "Jonatan", "comentario": "Soria el semidios" },
+        { "nombre": "Jonatan Soria", "comentario": "el semidios", "antes": "Jonatan" },
         { "nombre": "Jordi", "comentario": "ya tú sabe" },
         { "nombre": "Melchor y su razón", "comentario": "" },
         { "nombre": "Nuria M.", "comentario": "salvo error" } ] },
@@ -61,7 +61,7 @@
         { "nombre": "Viresh", "comentario": "por good good good, super super tous" },
         { "nombre": "Melchor", "comentario": "por un comentario o no reventaras como el pantano de tous" },
         { "nombre": "Nico", "comentario": "COCO 5 EUROS" },
-        { "nombre": "Jonatan", "comentario": "por Permiteme saber" } ] },
+        { "nombre": "Jonatan Rojo", "comentario": "por Permiteme saber" } ] },
     { "nombre": "El arcoíris tiene competencia", "texto": "Para quien tiene todo perfectamente identificado, etiquetado y subrayado en todos los colores imaginables. ¡En su mesa no se pierde nada, porque hasta los bolígrafos tienen nombre y apellidos!",
       "nominados": [
         { "nombre": "Alejandro", "comentario": "Sus Excel tienen más colores que un arcoíris. ¡Si los datos no entran por los ojos, él se encarga de que brillen!" },
