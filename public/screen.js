@@ -258,17 +258,44 @@
     token++; talking = false;
     if (audio) { const a = audio; audio = null; a.pause(); if (a.onended) a.onended(); }
   };
+  // Una frase de locutor decodificada. voiceShim imita lo que usa el resto del código de un <audio> (duration, currentTime, ended, paused, pause, onended).
+  const clipBufs = new Map();
+  function loadClip(t) {
+    if (clipBufs.size > 200) clipBufs.clear();
+    if (!clipBufs.has(t)) clipBufs.set(t, fetch('/api/voice/clip?t=' + encodeURIComponent(t)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('sin mp3')))).then((ab) => actx.decodeAudioData(ab)).catch(() => { clipBufs.delete(t); return null; }));
+    return clipBufs.get(t);
+  }
+  function voiceShim(buf) {
+    const src = actx.createBufferSource(); src.buffer = buf; src.connect(actx.destination);
+    const a = { duration: buf.duration, ended: false, paused: false, onended: null, t0: 0,
+      get currentTime() { return Math.max(0, Math.min(buf.duration, actx.currentTime - this.t0)); },
+      start() { this.t0 = actx.currentTime; src.start(); },
+      pause() { if (!this.ended && !this.paused) { this.paused = true; try { src.stop(); } catch {} } } };
+    src.onended = () => { a.ended = true; if (a.onended) a.onended(); };
+    return a;
+  }
   async function playClips(list, my, hooks = {}, gap = 0.6) { // gap = segundos de pausa entre una frase y la siguiente (nombre → comentario, título → descripción) // hooks[texto](audio): se llama cuando empieza a sonar esa frase (o con null si no suena)
     const flush = () => Object.values(hooks).forEach((h) => h(null));
-    // Se piden todos los mp3 a la vez (sin esperas de red entre frases) y cada frase deja paso a la siguiente justo antes de acabar: el final de un mp3 es silencio (>0,12 s), así nombre y comentario suenan seguidos
-    const els = list.map((t) => { const a = new Audio('/api/voice/clip?t=' + encodeURIComponent(t)); a.preload = 'auto'; return a; });
+    // Las frases suenan por Web Audio (no con <audio>): así Android/iOS no sacan el reproductor del sistema con barra para mover el audio. Se descargan y decodifican todas a la vez; cada frase deja paso a la siguiente justo antes de acabar (el final de un mp3 es silencio, >0,12 s)
+    if (!actx) startAudio(); // si el navegador permite sonido sin clic, el contexto arranca solo; si no, queda suspendido y se pide el clic
+    const bufs = actx ? list.map(loadClip) : [];
     for (const [i, t] of list.entries()) {
       if (my !== token) return true;
-      const a = els[i], hk = hooks[t]; let started = false;
-      audio = a;
-      if (hk) a.addEventListener('playing', () => { started = true; delete hooks[t]; hk(a); }, { once: true });
+      const hk = hooks[t]; let started = false, a = null, err = '';
+      const buf = actx ? await bufs[i] : null;
+      if (my !== token) return true;
       // '' = sonó bien; si no, el motivo (NotAllowedError = el navegador bloquea el sonido hasta que hagas clic en la página)
-      const err = await new Promise((res) => { a.addEventListener('playing', () => { if (i < list.length - 1 && isFinite(a.duration)) setTimeout(() => res(''), Math.max(0, (a.duration - a.currentTime - 0.12) * 1000)); }, { once: true }); a.onended = () => res(''); a.onerror = () => res('error de audio ' + (a.error ? a.error.code : '?')); a.play().catch((e) => res((e && e.name) || 'bloqueado')); });
+      if (!actx || (actx.state === 'suspended' && (await actx.resume().then(() => actx.state, () => 'suspended')) === 'suspended')) err = 'NotAllowedError';
+      else if (!buf) err = 'error de audio 4';
+      else {
+        a = voiceShim(buf); audio = a; started = true; delete hooks[t];
+        err = await new Promise((res) => {
+          a.onended = () => res('');
+          if (i < list.length - 1) setTimeout(() => res(''), Math.max(0, (buf.duration - 0.12) * 1000));
+          a.start(); if (hk) hk(a);
+        });
+      }
+      if (my !== token) return true;
       const g = typeof gap === 'function' ? gap(i) : gap;
       if (!err && g > 0 && i < list.length - 1) await new Promise((r) => setTimeout(r, g * 1000 + 120)); // +0,12 s: la frase ya cedió el paso 0,12 s antes de acabar
       lastPlay = { text: t, ok: !err, err };
@@ -287,7 +314,7 @@
   }
   // Informa al servidor de si la pantalla ya está desbloqueada, de lo último que sonó y del estado de la intro (para que el admin lo vea)
   function reportVoices() {
-    fetch('/api/screen/voice-info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unlocked, last: lastPlay, intro: introState, speaking: talking }) }).catch(() => {});
+    fetch('/api/screen/voice-info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unlocked: unlocked || !!(actx && actx.state === 'running'), last: lastPlay, intro: introState, speaking: talking }) }).catch(() => {});
   }
   // ---------- Efectos de sonido (solo la pantalla grande; los móviles no suenan) ----------
   // Cortos y sin pisar a la voz: suenan justo antes (la voz entra con un pequeño retraso). Hay que activarlos una vez con el mismo clic que la voz.
@@ -347,7 +374,7 @@
   const unlock = () => { if (!unlocked) { unlocked = true; startAudio(); reportVoices(); soundHint(); } };
   // Si la pantalla se recarga (despliegue, reinicio, F5) el navegador vuelve a bloquear el sonido hasta un clic: aviso discreto para no descubrirlo en plena gala
   function soundHint() {
-    const need = !unlocked && !!S && S.phase !== 'off' && (vcfg().on || sfxOn());
+    const need = !(unlocked || (actx && actx.state === 'running')) && !!S && S.phase !== 'off' && (vcfg().on || sfxOn());
     let el = document.getElementById('sndhint');
     if (!need) { if (el) el.hidden = true; return; }
     if (!el) { el = document.createElement('div'); el.id = 'sndhint'; el.textContent = '🔇 Haz clic aquí para activar el sonido'; document.body.appendChild(el); }
