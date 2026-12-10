@@ -231,7 +231,7 @@
           ${c.lines.map((l, i) => `<div class="rrow"><span>${String(i + 1).padStart(2, '0')} · ${esc(l.text)}</span><span>${l.ready ? `✅ <button class="btn sm" data-a="playclip" data-i="${i}">▶</button>` : '⬜'}</span></div>`).join('')}</details></div></div>`;
   }
 
-  const saidOf = (n, comment) => (comment ? `${n}, ${comment}` : String(n)).replace(/["“”]/g, '').replace(/\s+/g, ' ').trim(); // lo que dice el locutor (igual que voiceText en db.js)
+  const saidOf = (n, comment) => [n, comment].map((s) => String(s || '').replace(/["“”]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean); // lo que dice el locutor: nombre y comentario, cada uno con su audio (igual que voiceLines en db.js)
   // Lo que dirá el locutor: busca la frase en la lista real del servidor y dice si el audio existe (con botón para escucharlo)
   const sayLine = (text) => { const l = (D.voiceClips?.lines || []).find((x) => x.text === text); return `🔊 «${esc(text)}» ` + (!l ? '<span class="tag off">premio oculto: no se lee</span>' : l.ready ? `<button class="btn sm" data-a="playtext" data-t="${esc(text)}">▶ Escuchar</button>` : '<span class="tag warn">Falta el audio</span>'); };
   function catTags(c) {
@@ -270,7 +270,7 @@
             <div class="nf">
               <label class="fl sm">Nombre<input type="text" data-f="nname" value="${esc(n.name)}" maxlength="60"></label>
               <label class="fl sm">Comentario <small>(opcional)</small><input type="text" data-f="ncomment" value="${esc(n.comment || '')}" maxlength="200" placeholder="p. ej. por barranquismo sin cuerda"></label>
-              <div class="say">${sayLine(saidOf(n.name, n.comment))}${n.photo ? '' : ' <span class="tag warn">Sin foto</span>'}</div>
+              <div class="say">${saidOf(n.name, n.comment).map(sayLine).join('<br>')}${n.photo ? '' : ' <span class="tag warn">Sin foto</span>'}</div>
             </div>
             <div class="acts">
               <button class="btn sm" data-a="nomup" ${j === 0 ? 'disabled' : ''} aria-label="Subir nominado">↑</button>

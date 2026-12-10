@@ -76,7 +76,8 @@ export const spoken = function (name) {
   const group = parts.length > 1 && !/["“”()]/.test(n) && (parts.length > 2 || / y /.test(n)) && parts.every((p) => p && p.split(/\s+/).every((w) => w === 'y' || /^\p{Lu}/u.test(w)));
   return group ? n : n.split(/[,(]/)[0].replace(/["“”]/g, '').trim() || n;
 };
-// Lo que dice el locutor de un nominado: nombre + comentario ("Adela, por barranquismo sin cuerda"), sin comillas. Misma regla que public/screen.js (heard).
+// Lo que dice el locutor de un nominado: DOS frases con su propio audio, primero el nombre y luego el comentario (si lo hay), sin comillas. Misma regla que public/screen.js (heard).
+export const voiceLines = (name, comment = '') => [name, comment].map((s) => String(s ?? '').replace(/["“”]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
 export const voiceText = (name, comment = '') => (comment ? `${name}, ${comment}` : String(name)).replace(/["“”]/g, '').replace(/\s+/g, ' ').trim();
 // ¿Es un grupo de personas ("Imma, Cristi y Melchor")? Se queda entero como nombre, sin comentario.
 export const isGroup = (name) => spoken(name) === String(name).trim() && String(name).includes(',');
@@ -85,7 +86,7 @@ const clipName = (text) => 'v-' + crypto.createHash('sha1').update(text).digest(
 // Frases que necesita la gala: premios, nombres de nominados y frases fijas
 const scriptOf = (cats, noms) => [...new Set([
   ...cats.filter((c) => c.active).flatMap((c) => [c.name, c.description].filter(Boolean)), // título y texto del premio
-  ...noms.filter((n) => cats.some((c) => c.active && c.id === n.category_id)).map((n) => voiceText(n.name, n.comment)), // nombre + comentario
+  ...noms.filter((n) => cats.some((c) => c.active && c.id === n.category_id)).flatMap((n) => voiceLines(n.name, n.comment)), // nombre y comentario, cada uno con su audio
   ...FIXED_LINES,
 ])];
 const clean = (s, max) => (typeof s === 'string' || typeof s === 'number' ? String(s) : '').replace(/\s+/g, ' ').trim().slice(0, max);

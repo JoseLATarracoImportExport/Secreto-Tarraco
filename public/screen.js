@@ -169,11 +169,11 @@
         const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
         // locución de presentador: primero la frase, una pausa y después el nombre
         setTimeout(() => say(w.length > 1 ? '¡Empate!' : 'Y el ganador es…'), 700);
-        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', heard(n.name, n.comment)] : [heard(n.name, n.comment)]))), 3250);
+        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', ...heard(n)] : heard(n)))), 3250);
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
         sfx(n ? 'nominee' : 'category');
-        if (n) later(() => say(heard(n.name, n.comment)), 350);
+        if (n) later(() => say(heard(n)), 350);
         else {
           const key = 'c' + r.category.id, d = r.category.description;
           ty = { key, n: 0, done: false }; setTimeout(() => finishTy(key), 25000); // por si la voz no llega a sonar
@@ -244,7 +244,7 @@
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch {} },
   };
-  const heard = (name, comment = '') => (comment ? `${name}, ${comment}` : String(name)).replace(/["“”]/g, '').replace(/\s+/g, ' ').trim(); // el locutor dice el nombre entero, con su gracia (igual que voiceText en db.js)
+  const heard = (n) => [n.name, n.comment].map((s) => String(s || '').replace(/["“”]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean); // el locutor dice el nombre y, con su propio audio, el comentario (igual que voiceLines en db.js)
   // Sin controles visibles: la voz (activar, elegir, probar) se maneja desde el panel de admin. Aquí solo se ejecuta lo que diga el servidor.
   // El navegador exige un clic en la página para poder hablar: basta un clic o una tecla en cualquier punto de /pantalla (el admin ve si ya está activa).
   let unlocked = false, lastTest = null, lastInfo = '', lastIntro = null, introEl = null, introState = 'ready', build = null, gate = null, lastSfxTest = null;
