@@ -645,6 +645,13 @@ try {
     eq(spoken('Jordi, Jaume, Ges y Ven'), 'Jordi, Jaume, Ges y Ven');
   });
 
+  await t('personas ocultas de "Sin foto": se guardan en el servidor y se limpian con lista vacía', async () => {
+    eq((await gala({ hiddenPeople: ['abdel', 'jordi roca'] })).status, 200);
+    eq((await overview()).hiddenPeople.join(','), 'abdel,jordi roca');
+    eq((await gala({ hiddenPeople: [] })).status, 200);
+    eq((await overview()).hiddenPeople.length, 0);
+  });
+
   console.log('\n— Reinicio de votos y borrados');
   await t('reiniciar exige confirmación; por categoría y total (también quita "jugada")', async () => {
     eq((await admin('POST', '/api/admin/reset', {})).status, 400);

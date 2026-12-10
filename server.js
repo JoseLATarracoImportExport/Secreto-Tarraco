@@ -271,6 +271,7 @@ route('POST', '/api/admin/gala', async (req, res) => {
     sfxTest: !!b.sfxTest,
     musicVol: b.musicVol === undefined ? undefined : Number(b.musicVol),
     intro: b.intro === 'play' || b.intro === 'stop' ? b.intro : undefined,
+    hiddenPeople: Array.isArray(b.hiddenPeople) ? b.hiddenPeople.slice(0, 500).map((s) => String(s).slice(0, 80)) : undefined,
   });
   json(res, 200, { ok: true });
 }, true);

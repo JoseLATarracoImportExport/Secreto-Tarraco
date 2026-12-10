@@ -280,13 +280,14 @@
     if (m && !known.has(nk(m[1]))) return { k: nk(s), name: s };
     return m ? { k: nk(m[1]), name: m[1] } : { k: nk(s), name: s };
   }
+  const knownNames = () => new Set([...D.people.map((p) => nk(p.name)), ...D.categories.flatMap((c) => c.nominees).map((n) => nk(spk(n.name)))].filter((k) => k && !k.includes(' ')));
   function roster() { // una fila por persona: con foto si la tiene en la biblioteca o en algún nominado
-    const noms = D.categories.flatMap((c) => c.nominees);
-    const known = new Set([...D.people.map((p) => nk(p.name)), ...noms.map((n) => nk(spk(n.name)))].filter((k) => k && !k.includes(' ')));
+    const noms = D.categories.flatMap((c) => c.nominees), known = knownNames();
     const m = new Map(), get = (k, name) => { if (!m.has(k)) m.set(k, { key: k, name, photo: false, noms: [], persons: [] }); return m.get(k); };
     for (const p of D.people) { const o = personOf(p.name, known), e = get(o.k, o.name); e.persons.push(p); if (p.photo) e.photo = true; }
     for (const n of noms) { const o = personOf(n.name, known), e = get(o.k, o.name); e.noms.push(n); if (n.photo) e.photo = true; }
-    return [...m.values()].sort((x, y) => x.name.localeCompare(y.name, 'es'));
+    const hid = new Set(D.hiddenPeople || []); // borradas de la biblioteca: no salen aunque sigan de nominadas (si vuelven a la biblioteca, vuelven a salir)
+    return [...m.values()].filter((e) => e.persons.length || !hid.has(e.key)).sort((x, y) => x.name.localeCompare(y.name, 'es'));
   }
   const resSel = new Set(); // premios marcados en Resultados para el reinicio masivo
   let pup = null, phKey = null; // pup: progreso de la subida; phKey: persona concreta cuando se pulsa su nombre
@@ -507,6 +508,8 @@
         case 'rmpphoto': await api(`/api/admin/people/${pid}/photo`, 'DELETE'); await reload(); break;
         case 'delp':
           if (!confirm('¿Eliminar esta persona de la biblioteca? Los nominados ya creados con ella no se borran.')) return;
+          const gone = D.people.find((p) => String(p.id) === String(pid));
+          if (gone) await api('/api/admin/gala', 'POST', { hiddenPeople: [...new Set([...(D.hiddenPeople || []), personOf(gone.name, knownNames()).k])] });
           await api('/api/admin/people/' + pid, 'DELETE');
           await reload();
           break;

@@ -68,7 +68,7 @@ Se maneja todo desde **`/admin`**. La barra fija de arriba siempre muestra el es
 - **Categorías y nominados**: crear/editar/ordenar/ocultar, entre 2 y 4 nominados, foto por nominado (se reduce a 800 px en el navegador). Una categoría necesita al menos 2 nominados para poder lanzarse.
 - **Personas**: biblioteca de personas con foto, que se guarda y se reutiliza en cualquier categoría o en futuras galas (desde un nominado, "Guardar en biblioteca").
 - **Resultados**: en vivo con barras. **Herramientas**: copia manual, exportar JSON, reiniciar votos (pide escribir `REINICIAR`). En Resultados hay **reinicio masivo**: casilla en cada premio, "Marcar todos" y "Reiniciar seleccionados" (con copia previa).
-- **Personas**: contador de quién no tiene foto y subida de fotos en lote por nombre de archivo (barra de progreso); la biblioteca guarda solo el nombre ("Adela, por…" -> "Adela"). El locutor también lee solo el nombre, salvo grupos de varias personas ("Imma, Cristi, Melchor y Kelly"), que se leen enteros y necesitan su propio audio.
+- **Personas**: si borras a alguien de la biblioteca, ya no sale en la lista "Sin foto" aunque siga de nominado (se guarda en el ajuste `hidden_people`; si vuelve a la biblioteca, vuelve a salir). Contador de quién no tiene foto y subida de fotos en lote por nombre de archivo (barra de progreso); la biblioteca guarda solo el nombre ("Adela, por…" -> "Adela"). El locutor también lee solo el nombre, salvo grupos de varias personas ("Imma, Cristi, Melchor y Kelly"), que se leen enteros y necesitan su propio audio.
 - Diseño: paleta, tipografía y motivos en `DESIGN.md`. El logo es `public/logo.jpg`. Gill Sans (Regular y Light) va incluida en `public/fonts/`.
 - Skills de diseño del proyecto (antislop) en `.claude/skills/`.
 

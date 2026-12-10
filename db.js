@@ -305,6 +305,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       people,
       allowChange: S.allow_change === '1',
       publicUrl: S.public_url || '',
+      hiddenPeople: (() => { try { return JSON.parse(S.hidden_people || '[]'); } catch { return []; } })(),
       totalVotes: tot[0].c,
       voters: tot[0].v,
       storage: { photos: st[0].photos, backups: st[0].backups },
@@ -363,7 +364,8 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     putClip,
     getClip: (text) => getFile(clipName(String(text))),
     // Mando de la gala (estilo Kahoot): off -> lobby -> round -> locked -> reveal -> (next) ... -> final
-    async control({ action, categoryId, seconds, roundSeconds, allowChange, presentMode, voiceOn, voiceName, voiceTest, sfxOn, sfxTest, musicVol, intro }) {
+    async control({ action, categoryId, seconds, roundSeconds, allowChange, presentMode, voiceOn, voiceName, voiceTest, sfxOn, sfxTest, musicVol, intro, hiddenPeople }) {
+      if (hiddenPeople !== undefined) await setSetting('hidden_people', JSON.stringify(hiddenPeople)); // personas que el admin ya no quiere ver en "Sin foto"
       if (voiceOn !== undefined) await setSetting('voice_on', voiceOn ? '1' : '0');
       if (voiceName !== undefined) await setSetting('voice_name', String(voiceName).slice(0, 120));
       if (voiceTest) await setSetting('voice_test', Date.now());
