@@ -262,7 +262,7 @@
             <button class="btn sm ${c.active ? '' : 'warnb'}" data-a="catactive" aria-pressed="${c.active}">${c.active ? '👁 Visible' : '🚫 Oculta'}</button>
             <button class="btn sm go" data-a="savecard">Guardar</button>
             <button class="btn sm danger" data-a="delcat">Eliminar premio</button></div></div>
-        <div class="noms"><h4 class="sub">Nominados <span class="muted">${c.nominees.length}/4 · mínimo 2</span></h4>
+        <div class="noms"><h4 class="sub">Nominados <span class="muted">${c.nominees.length}/${D.maxNominees || 4} · mínimo 2</span></h4>
           ${c.nominees.length < 2 && c.active ? '<p class="note" style="margin:0">Este premio no jugará hasta que tenga al menos 2 nominados.</p>' : ''}
           ${c.nominees.map((n, j) => `
           <div class="nrow" data-nom="${n.id}">
@@ -278,11 +278,11 @@
               ${n.photo ? '<button class="btn sm" data-a="rmphoto">Quitar foto</button>' : ''}
               ${D.people.some((p) => p.name.toLowerCase() === spk(n.name).toLowerCase() && (p.photo === n.photo || !n.photo)) ? '' : '<button class="btn sm" data-a="tolib">Guardar en biblioteca</button>'}
               <button class="btn sm danger" data-a="delnom">Quitar</button></div></div>`).join('')}
-          ${c.nominees.length < 4 && D.people.some((p) => !c.nominees.some((n) => spk(n.name).toLowerCase() === p.name.toLowerCase()))
+          ${c.nominees.length < (D.maxNominees || 4) && D.people.some((p) => !c.nominees.some((n) => spk(n.name).toLowerCase() === p.name.toLowerCase()))
             ? `<div class="nrow add"><select aria-label="Añadir desde la biblioteca" data-f="addperson">${D.people.filter((p) => !c.nominees.some((n) => spk(n.name).toLowerCase() === p.name.toLowerCase())).map((p) => `<option value="${p.id}">${esc(p.name)}${p.photo ? '' : ' (sin foto)'}</option>`).join('')}</select><button class="btn sm go" data-a="addfromlib">Añadir de la biblioteca</button></div>` : ''}
-          ${c.nominees.length < 4
+          ${c.nominees.length < (D.maxNominees || 4)
             ? `<div class="nrow add"><div class="nf two"><input type="text" aria-label="Nuevo nominado" data-f="addnom" placeholder="+ Nuevo nominado (${c.nominees.length}/4)" maxlength="60"><input type="text" aria-label="Comentario del nuevo nominado" data-f="addcomment" placeholder="Comentario (opcional)" maxlength="200"></div><button class="btn sm go" data-a="addnom">Añadir</button></div>`
-            : '<p class="muted" style="margin:4px 0 0">Máximo de 4 nominados alcanzado.</p>'}
+            : '<p class="muted" style="margin:4px 0 0">Máximo de ${D.maxNominees || 4} nominados alcanzado.</p>'}
         </div></details>`).join('') || '<p class="muted">Aún no hay premios.</p>'}`;
   }
 

@@ -379,6 +379,7 @@ route('POST', '/api/admin/reset', async (req, res) => {
   }
   json(res, 200, { deleted: await store.resetVotes(b.categoryId == null ? null : int(b.categoryId, 'Categoría')) });
 }, true);
+route('GET', '/api/admin/backups/:id', async (req, res, p) => json(res, 200, await store.readBackup(int(p.id, 'Copia'))), true);
 route('POST', '/api/admin/backup', async (req, res) => json(res, 200, { file: await store.backup('manual') }), true);
 route('GET', '/api/admin/export', async (req, res) =>
   send(res, 200, JSON.stringify(await store.exportAll(), null, 2), {

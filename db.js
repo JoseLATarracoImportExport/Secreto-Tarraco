@@ -12,7 +12,7 @@ export class HttpError extends Error {
   }
 }
 
-export const MAX_NOMINEES = 4;
+export const MAX_NOMINEES = 6;
 // Fases: off = bienvenida, lobby = sala de espera, round = votando, locked = votación cerrada sin revelar, reveal = resultado de la ronda, final = resumen
 // present = presentación de los nominados uno a uno (antes de abrir la votación)
 export const PHASES = ['off', 'lobby', 'present', 'round', 'locked', 'reveal', 'final'];
@@ -310,6 +310,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       allowChange: S.allow_change === '1',
       publicUrl: S.public_url || '',
       commentMax: 200,
+      maxNominees: MAX_NOMINEES,
       hiddenPeople: (() => { try { return JSON.parse(S.hidden_people || '[]'); } catch { return []; } })(),
       totalVotes: tot[0].c,
       voters: tot[0].v,
@@ -561,6 +562,11 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       await q('UPDATE nominees SET photo=NULL WHERE id=$1', [id]);
       await rmPhoto(n.photo);
       bump();
+    },
+    async readBackup(id) { // solo lectura: premios, nominados y personas de una copia (para poder deshacer cambios)
+      const r = (await q('SELECT label,created_at,data FROM backups WHERE id=$1', [id]))[0];
+      if (!r) throw new HttpError(404, 'Copia no encontrada.');
+      return { label: r.label, createdAt: r.created_at, categories: r.data.categories, nominees: r.data.nominees, people: r.data.people };
     },
     async deleteNominee(id) {
       const n = await nomOr404(id);

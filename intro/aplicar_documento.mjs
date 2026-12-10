@@ -23,6 +23,8 @@ const call = async (method, url, body) => {
 if ((await call('POST', '/api/admin/login', { password: pw })).status !== 200) { console.error('Contraseña incorrecta o servidor no disponible.'); process.exit(1); }
 const get = async () => (await call('GET', '/api/admin/overview')).data;
 let ov = await get();
+const necesita = Math.max(...spec.premios.map((p) => (p.nominados || []).length));
+if ((ov.maxNominees || 4) < necesita) { console.error(`El servidor aún admite solo ${ov.maxNominees || 4} nominados por premio y el documento necesita ${necesita}: espera a que Render termine de desplegar y vuelve a ejecutarlo. No se ha tocado nada.`); process.exit(1); }
 if ((ov.commentMax || 120) < 200) { console.error('El servidor aún tiene la versión antigua (comentarios de 120 caracteres): espera a que Render termine de desplegar y vuelve a ejecutarlo. No se ha tocado nada.'); process.exit(1); }
 
 // ---------- Plan ----------
@@ -36,6 +38,7 @@ for (const p of spec.premios) {
   const c = catOf(p);
   if (c) usadas.add(c.id);
   p._c = c;
+  if (p.manual) { if (!c) avisos.push(`«${p.nombre}» es manual y no existe en el servidor: no se crea.`); p._emp = []; continue; } // premio que se toca a mano: no se edita ni se tocan sus nominados
   if (!c) { log.push(`+ PREMIO NUEVO «${p.nombre}»`); plan.push({ t: 'crearPremio', p }); }
   else {
     const camb = [];
@@ -109,8 +112,8 @@ for (const a of plan) {
 // orden de nominados, orden de premios
 ov = await get();
 for (const p of spec.premios) {
-  const c = ov.categories.find((x) => key(x.name) === key(p.nombre)); p._final = c;
-  if (!c || !(p.nominados || []).length) continue;
+  const c = p.manual ? ov.categories.find((x) => x.id === p._c?.id) : ov.categories.find((x) => key(x.name) === key(p.nombre)); p._final = c;
+  if (!c || p.manual || !(p.nominados || []).length) continue;
   const ids = [], rest = c.nominees.slice();
   for (const w of p.nominados) { const i = rest.findIndex((n) => n.name === w.nombre && (n.comment || '') === w.comentario); if (i >= 0) ids.push(rest.splice(i, 1)[0].id); }
   ids.push(...rest.map((n) => n.id));
@@ -124,6 +127,7 @@ await call('POST', '/api/admin/categories/reorder', { ids: orden });
 ov = await get();
 const fallos = [];
 spec.premios.forEach((p, i) => {
+  if (p.manual) return; // se toca a mano
   const c = ov.categories.find((x) => x.name === p.nombre);
   if (!c) return fallos.push(`falta el premio «${p.nombre}»`);
   if (!c.active) fallos.push(`«${p.nombre}» está oculto`);

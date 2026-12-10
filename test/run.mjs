@@ -114,8 +114,11 @@ try {
       cats.push({ id: c.data.id, noms: ids });
     }
   });
-  await t('máximo 4 nominados (validación servidor)', async () => {
-    eq((await admin('POST', `/api/admin/categories/${cats[1].id}/nominees`, { name: 'Quinto' })).status, 409);
+  await t('máximo 6 nominados (validación servidor)', async () => {
+    const extra = [];
+    for (const n of ['Quinto', 'Sexto']) { const r = await admin('POST', `/api/admin/categories/${cats[1].id}/nominees`, { name: n }); eq(r.status, 200); extra.push(r.data.id); }
+    eq((await admin('POST', `/api/admin/categories/${cats[1].id}/nominees`, { name: 'Séptimo' })).status, 409);
+    for (const id of extra) await admin('DELETE', `/api/admin/nominees/${id}`); // el resto de pruebas cuenta con 4 nominados aquí
   });
   await t('editar categoría/nominado y reordenar', async () => {
     eq((await admin('PUT', `/api/admin/categories/${cats[2].id}`, { description: 'nueva frase' })).status, 200);
