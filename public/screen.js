@@ -1,6 +1,8 @@
 (() => {
   'use strict';
   const app = document.getElementById('app');
+  // Los controles del sistema (pantalla de bloqueo, centro de control, auriculares) no deben poder mover ni parar el audio: el locutor y la intro van al ritmo de la gala
+  if ('mediaSession' in navigator) for (const a of ['seekto', 'seekbackward', 'seekforward', 'previoustrack', 'nexttrack', 'play', 'pause', 'stop']) { try { navigator.mediaSession.setActionHandler(a, () => {}); } catch {} }
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const plural = (n, a, b) => (n === 1 ? a : b);
   const st = (i) => `style="--i:${i}"`;
