@@ -314,6 +314,7 @@ route('POST', '/api/admin/categories/:id/nominees/reorder', async (req, res, p) 
   await store.reorderNominees(p.id, (await readJson(req)).ids);
   json(res, 200, { ok: true });
 }, true);
+route('POST', '/api/admin/nominees/split-comments', async (req, res) => json(res, 200, await store.splitComments()), true);
 route('PUT', '/api/admin/nominees/:id', async (req, res, p) => {
   await store.updateNominee(p.id, await readJson(req));
   json(res, 200, { ok: true });

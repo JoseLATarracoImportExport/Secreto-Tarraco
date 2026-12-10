@@ -231,38 +231,56 @@
           ${c.lines.map((l, i) => `<div class="rrow"><span>${String(i + 1).padStart(2, '0')} · ${esc(l.text)}</span><span>${l.ready ? `✅ <button class="btn sm" data-a="playclip" data-i="${i}">▶</button>` : '⬜'}</span></div>`).join('')}</details></div></div>`;
   }
 
+  const saidOf = (n, comment) => (comment ? `${n}, ${comment}` : String(n)).replace(/["“”]/g, '').replace(/\s+/g, ' ').trim(); // lo que dice el locutor (igual que voiceText en db.js)
+  function catTags(c) {
+    const k = c.nominees.length, nofoto = c.nominees.filter((n) => !n.photo).length;
+    return [
+      !c.active ? '<span class="tag off">Oculta · no juega</span>' : k >= 2 ? `<span class="tag ok">Lista · ${k} nominados</span>` : `<span class="tag warn">${k ? 'Falta 1 nominado' : 'Sin nominados'}</span>`,
+      c.played ? '<span class="tag">Jugada</span>' : '',
+      c.active && nofoto ? `<span class="tag warn">${nofoto} sin foto</span>` : '',
+    ].join('');
+  }
   function catsView() {
-    return `<div class="toolbar"><div class="url"><input type="text" aria-label="Nombre de la nueva categoría" id="newcat" placeholder="Nombre de la nueva categoría (p. ej. El/La más…)" maxlength="80">
-      <button class="btn go" data-a="addcat">Añadir categoría</button></div>
-      <div class="btns"><button class="btn sm" data-a="openall">Abrir todas</button><button class="btn sm" data-a="closeall">Cerrar todas</button></div></div>
+    const act = D.categories.filter((c) => c.active), short = act.filter((c) => c.nominees.length < 2), legacy = D.categories.some((c) => c.nominees.some((n) => !n.comment && spk(n.name) !== n.name));
+    return `<div class="catsum"><b>${act.length - short.length}</b> de <b>${D.categories.length}</b> premios listos para jugar${short.length ? ` <span class="tag warn">Faltan nominados (mínimo 2): ${short.map((c) => esc(c.name)).join(' · ')}</span>` : ' <span class="tag ok">Todo en orden</span>'}</div>
+    ${legacy ? '<div class="note"><b>Algunos nominados llevan el comentario dentro del nombre</b> (“Adela, por barranquismo…”). <button class="btn sm go" data-a="splitcom">Separar en nombre y comentario</button> <span class="muted">Lo que dice el locutor no cambia, así que sus audios siguen valiendo.</span></div>' : ''}
+    <div class="toolbar"><div class="url"><input type="text" aria-label="Nombre de la nueva categoría" id="newcat" placeholder="Nombre del nuevo premio (p. ej. El/La más…)" maxlength="80">
+      <button class="btn go" data-a="addcat">+ Añadir premio</button></div>
+      <div class="btns"><button class="btn sm" data-a="openall">Abrir todos</button><button class="btn sm" data-a="closeall">Cerrar todos</button></div></div>
     ${D.categories.map((c, i) => `
-      <details class="card cadm cat" data-cat="${c.id}" ${openCats.has(c.id) ? 'open' : ''}>
-        <summary><span class="no">${String(i + 1).padStart(2, '0')}</span><span class="nm">${esc(c.name)}</span><span class="chip">${c.nominees.length} nominados${c.active ? '' : ' · oculta'}${c.played ? ' · jugada' : ''}</span></summary>
+      <details class="card cadm cat ${c.active ? '' : 'inactive'}" data-cat="${c.id}" ${openCats.has(c.id) ? 'open' : ''}>
+        <summary><span class="no">${String(i + 1).padStart(2, '0')}</span><span class="nm">${esc(c.name)}</span><span class="tags">${catTags(c)}</span></summary>
         <div class="chead"><div class="f">
-          <input type="text" aria-label="Nombre del premio" data-f="name" value="${esc(c.name)}" maxlength="80" placeholder="Nombre del premio">
-          <textarea aria-label="Frase o descripción" data-f="desc" rows="2" maxlength="200" placeholder="Frase divertida / descripción">${esc(c.description)}</textarea></div>
-          <div class="acts">
-            <button class="btn sm" data-a="catup" ${i === 0 ? 'disabled' : ''} >Subir</button>
-            <button class="btn sm" data-a="catdown" ${i === D.categories.length - 1 ? 'disabled' : ''} >Bajar</button>
-            <button class="btn sm" data-a="catactive" aria-pressed="${c.active}">${c.active ? 'Visible' : 'Oculta'}</button>
+          <label class="fl">Nombre del premio<input type="text" data-f="name" value="${esc(c.name)}" maxlength="80" placeholder="Nombre del premio"></label>
+          <label class="fl">Texto del premio <small>(sale en pantalla y lo lee el locutor)</small><textarea data-f="desc" rows="2" maxlength="200" placeholder="Frase divertida / descripción">${esc(c.description)}</textarea></label></div>
+          <div class="acts v">
+            <button class="btn sm" data-a="catup" ${i === 0 ? 'disabled' : ''} aria-label="Subir de posición">↑ Subir</button>
+            <button class="btn sm" data-a="catdown" ${i === D.categories.length - 1 ? 'disabled' : ''} aria-label="Bajar de posición">↓ Bajar</button>
+            <button class="btn sm ${c.active ? '' : 'warnb'}" data-a="catactive" aria-pressed="${c.active}">${c.active ? '👁 Visible' : '🚫 Oculta'}</button>
             <button class="btn sm go" data-a="savecard">Guardar</button>
-            <button class="btn sm danger" data-a="delcat">Eliminar</button></div></div>
-        <div class="noms">${c.nominees.map((n, j) => `
+            <button class="btn sm danger" data-a="delcat">Eliminar premio</button></div></div>
+        <div class="noms"><h4 class="sub">Nominados <span class="muted">${c.nominees.length}/4 · mínimo 2</span></h4>
+          ${c.nominees.length < 2 && c.active ? '<p class="note" style="margin:0">Este premio no jugará hasta que tenga al menos 2 nominados.</p>' : ''}
+          ${c.nominees.map((n, j) => `
           <div class="nrow" data-nom="${n.id}">
             <button class="th" data-a="photo" aria-label="Cambiar foto de ${esc(n.name)}">${n.photo ? `<img src="${esc(n.photo)}" alt="" style="width:100%;height:100%;object-fit:cover">` : `<span class="ini">${esc(n.name.slice(0, 1).toUpperCase())}</span>`}</button>
-            <input type="text" aria-label="Nombre del nominado" data-f="nname" value="${esc(n.name)}" maxlength="60">
+            <div class="nf">
+              <label class="fl sm">Nombre<input type="text" data-f="nname" value="${esc(n.name)}" maxlength="60"></label>
+              <label class="fl sm">Comentario <small>(opcional)</small><input type="text" data-f="ncomment" value="${esc(n.comment || '')}" maxlength="120" placeholder="p. ej. por barranquismo sin cuerda"></label>
+              <div class="say">🔊 Se oirá: «${esc(saidOf(n.name, n.comment))}»${n.photo ? '' : ' <span class="tag warn">Sin foto</span>'}</div>
+            </div>
             <div class="acts">
-              <button class="btn sm" data-a="nomup" ${j === 0 ? 'disabled' : ''}>Subir</button>
-              <button class="btn sm" data-a="nomdown" ${j === c.nominees.length - 1 ? 'disabled' : ''}>Bajar</button>
+              <button class="btn sm" data-a="nomup" ${j === 0 ? 'disabled' : ''} aria-label="Subir nominado">↑</button>
+              <button class="btn sm" data-a="nomdown" ${j === c.nominees.length - 1 ? 'disabled' : ''} aria-label="Bajar nominado">↓</button>
               ${n.photo ? '<button class="btn sm" data-a="rmphoto">Quitar foto</button>' : ''}
               ${D.people.some((p) => p.name.toLowerCase() === spk(n.name).toLowerCase() && (p.photo === n.photo || !n.photo)) ? '' : '<button class="btn sm" data-a="tolib">Guardar en biblioteca</button>'}
-              <button class="btn sm danger" data-a="delnom">Eliminar</button></div></div>`).join('')}
+              <button class="btn sm danger" data-a="delnom">Quitar</button></div></div>`).join('')}
           ${c.nominees.length < 4 && D.people.some((p) => !c.nominees.some((n) => spk(n.name).toLowerCase() === p.name.toLowerCase()))
             ? `<div class="nrow add"><select aria-label="Añadir desde la biblioteca" data-f="addperson">${D.people.filter((p) => !c.nominees.some((n) => spk(n.name).toLowerCase() === p.name.toLowerCase())).map((p) => `<option value="${p.id}">${esc(p.name)}${p.photo ? '' : ' (sin foto)'}</option>`).join('')}</select><button class="btn sm go" data-a="addfromlib">Añadir de la biblioteca</button></div>` : ''}
           ${c.nominees.length < 4
-            ? `<div class="nrow add"><input type="text" aria-label="Nuevo nominado" data-f="addnom" placeholder="Nuevo nominado (${c.nominees.length}/4)" maxlength="60"><button class="btn sm go" data-a="addnom">Añadir</button></div>`
+            ? `<div class="nrow add"><div class="nf two"><input type="text" aria-label="Nuevo nominado" data-f="addnom" placeholder="+ Nuevo nominado (${c.nominees.length}/4)" maxlength="60"><input type="text" aria-label="Comentario del nuevo nominado" data-f="addcomment" placeholder="Comentario (opcional)" maxlength="120"></div><button class="btn sm go" data-a="addnom">Añadir</button></div>`
             : '<p class="muted" style="margin:4px 0 0">Máximo de 4 nominados alcanzado.</p>'}
-        </div></details>`).join('') || '<p class="muted">Aún no hay categorías.</p>'}`;
+        </div></details>`).join('') || '<p class="muted">Aún no hay premios.</p>'}`;
   }
 
   const spk = function (name) {
@@ -388,7 +406,7 @@
     const id = card.dataset.cat;
     await api('/api/admin/categories/' + id, 'PUT', { name: $('[data-f=name]', card).value, description: $('[data-f=desc]', card).value });
     for (const row of card.querySelectorAll('[data-nom]'))
-      await api('/api/admin/nominees/' + row.dataset.nom, 'PUT', { name: $('[data-f=nname]', row).value });
+      await api('/api/admin/nominees/' + row.dataset.nom, 'PUT', { name: $('[data-f=nname]', row).value, comment: $('[data-f=ncomment]', row).value });
   }
   async function reload() { await load(); renderTab(); }
   async function move(list, id, dir) {
@@ -501,6 +519,7 @@
           break;
         }
         case 'savep': await api('/api/admin/people/' + pid, 'PUT', { name: $('[data-f=pname]', prow).value }); await reload(); toast('Guardado', true); break;
+        case 'splitcom': { const r = await api('/api/admin/nominees/split-comments', 'POST', {}); await reload(); toast(r.split ? `${r.split} nominados separados en nombre y comentario${r.skipped.length ? ` (sin tocar: ${r.skipped.join('; ')})` : ''}` : 'No había nada que separar', true); break; }
         case 'tidy': { const r = await api('/api/admin/people/tidy', 'POST', {}); await reload(); toast(r.fixed ? `Biblioteca ordenada (${r.fixed} cambios)` : 'Ya estaba ordenada', true); break; }
         case 'photos': phKey = null; photoInput.value = ''; photoInput.click(); break;
         case 'phfor': phKey = el.dataset.k; photoInput.value = ''; photoInput.click(); break;
@@ -548,7 +567,7 @@
           const input = $('[data-f=addnom]', card);
           if (!input.value.trim()) return toast('Escribe el nombre del nominado');
           await saveCard(card);
-          await api(`/api/admin/categories/${cid}/nominees`, 'POST', { name: input.value });
+          await api(`/api/admin/categories/${cid}/nominees`, 'POST', { name: input.value, comment: $('[data-f=addcomment]', card).value });
           await reload();
           break;
         }

@@ -85,6 +85,7 @@
       <div class="ptxt"><p class="kicker stag" ${st(0)}>${esc(cat.name)}</p>
         <p class="pk stag" ${st(1)}>Nominado ${i + 1} de ${tot}</p>
         <h1 class="metal pname ${n.name.length > 26 ? 'long' : ''} stag" ${st(2)}>${esc(n.name)}</h1>
+        ${n.comment ? `<p class="pcom stag" ${st(3)}>${esc(n.comment)}</p>` : ''}
         <div class="pdots" aria-hidden="true">${r.nominees.map((_, k) => `<i class="${k === i ? 'on' : k < i ? 'done' : ''}"></i>`).join('')}</div></div></div>`;
   }
 
@@ -97,7 +98,7 @@
       <header><p class="kicker">Ronda ${r.index} de ${r.total}</p><h1 class="metal">${esc(r.category.name)}</h1>
         ${r.category.description ? `<p class="desc">${esc(r.category.description)}</p>` : ''}</header>
       <div class="stage"><div class="cards">${r.nominees.map((n, i) => `
-        <div class="card2" ${st(i)}><span class="pic">${avatar(n)}</span><span class="nm">${esc(n.name)}</span></div>`).join('')}</div></div>
+        <div class="card2" ${st(i)}><span class="pic">${avatar(n)}</span><span class="nm">${esc(n.name)}${n.comment ? `<small class="cm">${esc(n.comment)}</small>` : ''}</span></div>`).join('')}</div></div>
       <div class="foot">${timerHtml(r)}
         <div class="vp" role="status"><p><b data-k="pv" data-v="${p.voted}">${prevV.pv ?? 0}</b> de ${p.present} ${plural(p.present, 'conectado ha votado', 'conectados han votado')}</p>
           <span class="tbar"><i style="transform:scaleX(${pct / 100})"></i></span></div></div>
@@ -127,6 +128,7 @@
         <p class="win-kicker">${tie ? '¡Empate!' : '¡Y el ganador es…!'}</p>
         <div class="win-pics">${win.map((n) => `<div class="wp"><span class="crown" aria-hidden="true">${CROWN}</span><span class="pic">${avatar(n)}</span></div>`).join('')}</div>
         <h2 class="metal win-name">${win.map((n) => esc(n.name)).join(' <i>y</i> ')}</h2>
+        ${win.some((n) => n.comment) ? `<p class="win-com">${win.map((n) => esc(n.comment)).filter(Boolean).join(' · ')}</p>` : ''}
         <p class="win-stat"><b data-k="w${cat.id}" data-v="${win[0].votes}">${prevV['w' + cat.id] ?? 0}</b> ${plural(win[0].votes, 'voto', 'votos')} · ${win[0].pct} %</p></section>
       <div class="side"><h2>${rest.length ? 'El resto de nominados' : ''}</h2>
         <ul class="res">${rest.map(row).join('')}</ul>
@@ -166,11 +168,11 @@
         const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
         // locución de presentador: primero la frase, una pausa y después el nombre
         setTimeout(() => say(w.length > 1 ? '¡Empate!' : 'Y el ganador es…'), 700);
-        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', heard(n.name)] : [heard(n.name)]))), 3250);
+        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', heard(n.name, n.comment)] : [heard(n.name, n.comment)]))), 3250);
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
         sfx(n ? 'nominee' : 'category');
-        if (n) later(() => say(heard(n.name)), 350);
+        if (n) later(() => say(heard(n.name, n.comment)), 350);
         else {
           const key = 'c' + r.category.id, d = r.category.description;
           ty = { key, n: 0, done: false }; setTimeout(() => finishTy(key), 25000); // por si la voz no llega a sonar
@@ -241,7 +243,7 @@
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch {} },
   };
-  const heard = (name) => String(name).replace(/["“”]/g, '').replace(/\s+/g, ' ').trim(); // el locutor dice el nombre entero, con su gracia (igual que voiceText en db.js)
+  const heard = (name, comment = '') => (comment ? `${name}, ${comment}` : String(name)).replace(/["“”]/g, '').replace(/\s+/g, ' ').trim(); // el locutor dice el nombre entero, con su gracia (igual que voiceText en db.js)
   // Sin controles visibles: la voz (activar, elegir, probar) se maneja desde el panel de admin. Aquí solo se ejecuta lo que diga el servidor.
   // El navegador exige un clic en la página para poder hablar: basta un clic o una tecla en cualquier punto de /pantalla (el admin ve si ya está activa).
   let unlocked = false, lastTest = null, lastInfo = '', lastIntro = null, introEl = null, introState = 'ready', build = null, gate = null, lastSfxTest = null;

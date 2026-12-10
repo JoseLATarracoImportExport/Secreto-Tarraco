@@ -59,6 +59,7 @@ BEGIN
 END $f$ LANGUAGE plpgsql;
 -- Ajuste manual de votos por nominado (puede ser negativo): el resultado muestra votos reales + ajuste
 ALTER TABLE nominees ADD COLUMN IF NOT EXISTS bonus INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE nominees ADD COLUMN IF NOT EXISTS comment TEXT NOT NULL DEFAULT '';
 DROP TRIGGER IF EXISTS nominees_max ON nominees;
 CREATE TRIGGER nominees_max BEFORE INSERT ON nominees FOR EACH ROW EXECUTE FUNCTION nominees_max_chk();
 -- En Supabase las tablas de "public" se exponen por su API REST: con RLS activado y sin políticas, nadie salvo nuestra conexión directa puede leerlas.
@@ -75,14 +76,16 @@ export const spoken = function (name) {
   const group = parts.length > 1 && !/["“”()]/.test(n) && (parts.length > 2 || / y /.test(n)) && parts.every((p) => p && p.split(/\s+/).every((w) => w === 'y' || /^\p{Lu}/u.test(w)));
   return group ? n : n.split(/[,(]/)[0].replace(/["“”]/g, '').trim() || n;
 };
-// Lo que dice el locutor de un nominado: el texto completo ("Adela, por barranquismo sin cuerda"), sin comillas. Misma regla que public/screen.js (heard).
-export const voiceText = (name) => String(name).replace(/["“”]/g, '').replace(/\s+/g, ' ').trim();
+// Lo que dice el locutor de un nominado: nombre + comentario ("Adela, por barranquismo sin cuerda"), sin comillas. Misma regla que public/screen.js (heard).
+export const voiceText = (name, comment = '') => (comment ? `${name}, ${comment}` : String(name)).replace(/["“”]/g, '').replace(/\s+/g, ' ').trim();
+// ¿Es un grupo de personas ("Imma, Cristi y Melchor")? Se queda entero como nombre, sin comentario.
+export const isGroup = (name) => spoken(name) === String(name).trim() && String(name).includes(',');
 const FIXED_LINES = ['Abierta la votación.', 'Y el ganador es…', '¡Empate!', 'y', 'Estos son los ganadores de los Tarraco Awards. Enhorabuena a todos.'];
 const clipName = (text) => 'v-' + crypto.createHash('sha1').update(text).digest('hex').slice(0, 24) + '.mp3';
 // Frases que necesita la gala: premios, nombres de nominados y frases fijas
 const scriptOf = (cats, noms) => [...new Set([
   ...cats.filter((c) => c.active).flatMap((c) => [c.name, c.description].filter(Boolean)), // título y texto del premio
-  ...noms.filter((n) => cats.some((c) => c.active && c.id === n.category_id)).map((n) => voiceText(n.name)), // el nombre entero, con su gracia
+  ...noms.filter((n) => cats.some((c) => c.active && c.id === n.category_id)).map((n) => voiceText(n.name, n.comment)), // nombre + comentario
   ...FIXED_LINES,
 ])];
 const clean = (s, max) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -164,7 +167,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
   async function resultOf(catId) {
     const [cs, list] = await Promise.all([
       q('SELECT nominee_id AS n, COUNT(*)::int AS c FROM votes WHERE category_id=$1 GROUP BY nominee_id', [catId]),
-      q('SELECT id,name,photo,bonus FROM nominees WHERE category_id=$1 ORDER BY position,id', [catId]),
+      q('SELECT id,name,comment,photo,bonus FROM nominees WHERE category_id=$1 ORDER BY position,id', [catId]),
     ]);
     const counts = new Map(cs.map((r) => [r.n, r.c]));
     const real = list.reduce((s, n) => s + (counts.get(n.id) || 0), 0);
@@ -172,7 +175,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     const total = list.reduce((s, n) => s + eff(n), 0);
     const nominees = list.map((n) => {
       const votes = eff(n);
-      return { id: n.id, name: n.name, photo: n.photo, votes, pct: total ? Math.round((votes / total) * 1000) / 10 : 0 };
+      return { id: n.id, name: n.name, comment: n.comment, photo: n.photo, votes, pct: total ? Math.round((votes / total) * 1000) / 10 : 0 };
     });
     const max = Math.max(0, ...nominees.map((n) => n.votes));
     return { total, real, nominees, winners: max ? nominees.filter((n) => n.votes === max).map((n) => n.id) : [] };
@@ -221,7 +224,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       endsAt: num(S, 'round_ends'), durationMs: num(S, 'round_ms'), voted: null,
       presIdx: phase === 'present' ? num(S, 'pres_idx') : -1,
       progress: { voted: r.real, present: Math.max(present, r.real) },
-      nominees: r.nominees.map((n) => (reveal ? n : { id: n.id, name: n.name, photo: n.photo })),
+      nominees: r.nominees.map((n) => (reveal ? n : { id: n.id, name: n.name, comment: n.comment, photo: n.photo })),
     };
     if (reveal) { round.votes = r.total; round.winners = r.winners; }
     return { state: { ...base, round }, cid };
@@ -275,7 +278,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       settingsOf(),
       q('SELECT nominee_id AS n, COUNT(*)::int AS c FROM votes GROUP BY nominee_id'),
       q('SELECT id,name,description,position,active,played FROM categories ORDER BY position,id'),
-      q('SELECT id,category_id,name,photo,position,bonus FROM nominees ORDER BY position,id'),
+      q('SELECT id,category_id,name,comment,photo,position,bonus FROM nominees ORDER BY position,id'),
       q('SELECT id,name,photo FROM people ORDER BY lower(name),id'),
       q('SELECT COUNT(*)::int AS c, COUNT(DISTINCT voter)::int AS v FROM votes'),
       q("SELECT (SELECT COUNT(*) FROM files WHERE name NOT LIKE 'v-%')::int AS photos, (SELECT COUNT(*) FROM backups)::int AS backups"),
@@ -496,7 +499,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       await db.tx(async (t) => { for (const [i, id] of ids.entries()) await t.q('UPDATE categories SET position=$1 WHERE id=$2', [i, Number(id)]); });
       bump();
     },
-    async createNominee(categoryId, { name, personId }) {
+    async createNominee(categoryId, { name, personId, comment }) {
       await catOr404(categoryId);
       let photo = null;
       if (personId != null) { // desde la biblioteca: copia el nombre y referencia la misma foto
@@ -504,13 +507,13 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
         if (!p) throw new HttpError(404, 'Persona no encontrada.');
         name = p.name; photo = p.photo;
       }
-      name = clean(name, 60);
+      name = clean(name, 60); comment = clean(comment, 120);
       if (!name) throw new HttpError(400, 'El nombre es obligatorio.');
       try {
         const id = await db.tx(async (t) => {
           await catOr404(categoryId, (sql, p) => t.q(sql + ' FOR UPDATE', p)); // serializa altas en la misma categoría (el tope de 4 va en un trigger)
           const pos = (await t.q('SELECT COALESCE(MAX(position),-1)+1 AS p FROM nominees WHERE category_id=$1', [categoryId]))[0].p;
-          return (await t.q('INSERT INTO nominees(category_id,name,photo,position) VALUES($1,$2,$3,$4) RETURNING id', [categoryId, name, photo, pos]))[0].id;
+          return (await t.q('INSERT INTO nominees(category_id,name,comment,photo,position) VALUES($1,$2,$3,$4,$5) RETURNING id', [categoryId, name, comment, photo, pos]))[0].id;
         });
         bump();
         return id;
@@ -519,12 +522,29 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
         throw e;
       }
     },
-    async updateNominee(id, { name }) {
-      await nomOr404(id);
-      name = clean(name, 60);
+    async updateNominee(id, { name, comment }) {
+      const n = await nomOr404(id);
+      name = name === undefined ? n.name : clean(name, 60);
       if (!name) throw new HttpError(400, 'El nombre es obligatorio.');
-      await q('UPDATE nominees SET name=$1 WHERE id=$2', [name, id]);
+      await q('UPDATE nominees SET name=$1, comment=$2 WHERE id=$3', [name, comment === undefined ? n.comment : clean(comment, 120), id]);
       bump();
+    },
+    // Separa "Adela, por barranquismo" en nombre "Adela" + comentario. No toca grupos, nombres sin coma ni los que ya tienen comentario;
+    // solo si el texto que lee el locutor queda idéntico (así los audios subidos siguen valiendo).
+    async splitComments() {
+      const rows = await q("SELECT id,name FROM nominees WHERE comment='' ORDER BY id");
+      const todo = [], skipped = [];
+      for (const r of rows) {
+        if (!r.name.includes(',') || isGroup(r.name)) continue;
+        const i = r.name.indexOf(','), name = clean(r.name.slice(0, i), 60), comment = clean(r.name.slice(i + 1), 120);
+        if (name && comment && voiceText(name, comment) === voiceText(r.name)) todo.push([r.id, name, comment]); else skipped.push(r.name);
+      }
+      if (todo.length) {
+        await safeBackup('antes-separar-comentarios');
+        await db.tx(async (t) => { for (const [id, name, comment] of todo) await t.q('UPDATE nominees SET name=$1, comment=$2 WHERE id=$3', [name, comment, id]); });
+        bump();
+      }
+      return { split: todo.length, skipped };
     },
     async setPhoto(id, buf, ext) {
       const n = await nomOr404(id);

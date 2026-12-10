@@ -2,7 +2,7 @@
 // y no toca nada de lo que ya hay. Edita aquí o, mejor, desde /admin. Límites: nombre 80, frase 200, nominado 60.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createStore } from './db.js';
+import { createStore, isGroup } from './db.js';
 
 const dir = path.resolve(process.env.DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data'));
 
@@ -75,7 +75,7 @@ let added = 0;
 for (const [name, description, noms] of AWARDS) {
   if (have.has(name.toLowerCase())) continue;
   const id = await store.createCategory({ name, description });
-  for (const n of noms) await store.createNominee(id, { name: n });
+  for (const n of noms) { const i = isGroup(n) ? -1 : n.indexOf(','); await store.createNominee(id, i < 0 ? { name: n } : { name: n.slice(0, i), comment: n.slice(i + 1) }); } // "Adela, por…" -> nombre + comentario
   added++;
 }
 console.log(added ? `${added} premios añadidos.` : 'Todos los premios ya estaban cargados.', 'Revísalos y añade fotos en /admin.');

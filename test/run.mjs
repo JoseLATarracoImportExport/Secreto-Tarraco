@@ -652,6 +652,25 @@ try {
     eq((await overview()).hiddenPeople.length, 0);
   });
 
+  await t('nominado con comentario: se guarda aparte, el locutor lo lee junto y lo antiguo se separa sin cambiar el texto del locutor', async () => {
+    const cid = (await admin('POST', '/api/admin/categories', { name: 'Prueba comentarios', description: 'x' })).data.id, nom = (b) => admin('POST', `/api/admin/categories/${cid}/nominees`, b);
+    const a = (await nom({ name: 'Adela', comment: 'por barranquismo sin cuerda' })).data.id;
+    const old = (await nom({ name: 'Pepe, por "el d\'esto"' })).data.id, grp = (await nom({ name: 'Imma, Cristi y Melchor' })).data.id;
+    let o = await overview(), cat = o.categories.find((c) => c.id === cid);
+    eq(cat.nominees.find((n) => n.id === a).comment, 'por barranquismo sin cuerda');
+    ok(o.voiceClips.lines.some((l) => l.text === 'Adela, por barranquismo sin cuerda'), 'el locutor lee nombre + comentario');
+    const before = o.voiceClips.lines.map((l) => l.text);
+    const r = (await admin('POST', '/api/admin/nominees/split-comments', {})).data;
+    ok(r.split >= 1, 'separa lo antiguo');
+    o = await overview(); cat = o.categories.find((c) => c.id === cid);
+    eq(cat.nominees.find((n) => n.id === old).name, 'Pepe'); eq(cat.nominees.find((n) => n.id === old).comment, 'por "el d\'esto"');
+    eq(cat.nominees.find((n) => n.id === grp).name, 'Imma, Cristi y Melchor'); eq(cat.nominees.find((n) => n.id === grp).comment, '');
+    eq(JSON.stringify(o.voiceClips.lines.map((l) => l.text)), JSON.stringify(before), 'los textos del locutor no cambian');
+    eq((await admin('PUT', `/api/admin/nominees/${a}`, { comment: 'nuevo' })).status, 200);
+    eq((await overview()).categories.find((c) => c.id === cid).nominees.find((n) => n.id === a).name, 'Adela', 'editar solo el comentario no toca el nombre');
+    eq((await admin('DELETE', `/api/admin/categories/${cid}`)).status, 200);
+  });
+
   console.log('\n— Reinicio de votos y borrados');
   await t('reiniciar exige confirmación; por categoría y total (también quita "jugada")', async () => {
     eq((await admin('POST', '/api/admin/reset', {})).status, 400);

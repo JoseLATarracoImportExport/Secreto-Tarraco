@@ -229,6 +229,9 @@ body.fan ::selection{background:var(--teal);color:#fff}
 @keyframes winpop{from{opacity:0;transform:scale(.2) rotate(-12deg)}to{opacity:1;transform:none}}
 @keyframes crown{from{opacity:0;transform:translateX(-50%) translateY(-26px) scale(.4)}to{opacity:1;transform:translateX(-50%)}}
 .win-name{font-size:clamp(1.9rem,10vw,2.9rem);margin:14px 0 2px}
+.win-com{font-size:1.05rem;color:#e6f6f8;opacity:.9;margin:0 0 6px;max-width:26ch;margin-inline:auto;line-height:1.25}
+.pcom{font-size:1.1rem;color:#e6f6f8;opacity:.9;text-align:center;max-width:26ch;margin:8px auto 0;line-height:1.25}
+.fan .nom .nm .cm{display:block;font-size:.78em;opacity:.8;margin-top:3px;line-height:1.15}
 .enter .win-name{animation:up .7s calc(var(--d,0s) + 1s) backwards,shine 7s linear infinite}
 .win-name i{font-style:normal;font-size:.55em;opacity:.8}
 .win-stat{color:#fff}

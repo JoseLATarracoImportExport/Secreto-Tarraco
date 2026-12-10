@@ -104,11 +104,26 @@ select:focus-visible{outline:3px solid var(--teal);outline-offset:0}
 .err{color:var(--teal-dark);font-weight:600;min-height:1.4em}
 .hide{display:none!important}
 
+/* Premios: estados, etiquetas y filas de nominados */
+.tag{display:inline-block;font-size:.8rem;font-weight:600;padding:3px 9px;border-radius:99px;border:1px solid var(--rule);background:#fff;color:var(--teal-dark);white-space:nowrap}
+.tag.ok{background:#e6f6ee;border-color:#b6e2cb;color:#146b48}.tag.warn{background:#fff3d6;border-color:#ecd38a;color:#7a5200}.tag.off{background:#eceff2;border-color:#c9d1d8;color:#4a5560}
+.tags{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+details.cat.inactive>summary .nm{color:#6b7782;text-decoration:line-through}
+.catsum{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 12px;font-size:1.05rem}.catsum b{font-weight:600;color:var(--teal-dark)}
+h4.sub{font-weight:600;font-size:1rem;color:var(--teal-dark);margin:0}h4.sub .muted{font-weight:400}
+label.fl small,label.fl.sm small{font-weight:400;color:#667}
+label.fl.sm{font-size:.85rem;margin:0}label.fl.sm input{margin-top:2px;font-weight:400}
+.nf{display:grid;gap:6px;min-width:0}
+.nf.two{grid-template-columns:1fr;gap:6px}
+.say{font-size:.85rem;color:#4a5560;word-break:break-word}
+.btn.warnb{background:#fff3d6;border-color:#ecd38a;color:#7a5200}
+.acts.v{flex-direction:row}
+@media(min-width:900px){.nf.two{grid-template-columns:1fr 1fr}.nf:not(.two){grid-template-columns:1fr 1.4fr}.nf:not(.two) .say{grid-column:1/-1}}
 /* Premios: tarjetas plegables */
 .toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:14px}
 .toolbar .url{flex:1;min-width:280px;margin:0}
 details.cat{display:block;padding:0}
-details.cat>summary{list-style:none;display:grid;grid-template-columns:2.4rem 1fr auto 1.2rem;gap:10px;align-items:center;padding:12px 16px;cursor:pointer;min-height:56px}
+details.cat>summary{list-style:none;display:grid;grid-template-columns:2.4rem minmax(0,1fr) auto 1.2rem;gap:10px;align-items:center;padding:12px 16px;cursor:pointer;min-height:56px}
 details.cat>summary::-webkit-details-marker{display:none}
 details.cat>summary::after{content:"▾";color:var(--teal-dark);transition:transform .15s}
 details.cat[open]>summary::after{transform:rotate(180deg)}
