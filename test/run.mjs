@@ -574,6 +574,21 @@ try {
     eq((await admin('DELETE', `/api/admin/categories/${c.data.id}`)).status, 200);
   });
 
+  await t('la misma persona repetida en un premio suma sus votos y gana una vez (sin empate)', async () => {
+    const c = await admin('POST', '/api/admin/categories', { name: 'Triple' });
+    const ids = [];
+    for (const nm of ['Cristi', 'Cristi', 'Cristi']) ids.push((await admin('POST', `/api/admin/categories/${c.data.id}/nominees`, { name: nm })).data.id);
+    eq((await gala({ action: 'start', categoryId: c.data.id, seconds: 0 })).status, 200);
+    for (const id of ids) await vote(rid(), c.data.id, id);
+    eq((await gala({ action: 'reveal' })).status, 200);
+    let s = await state(rid());
+    eq(s.round.winners.length, 1, 'un solo ganador'); eq(s.round.nominees.length, 1); eq(s.round.nominees[0].votes, 3); eq(s.round.nominees[0].pct, 100);
+    await gala({ action: 'final' });
+    const w = (await state(rid())).winners.find((x) => x.category.id === c.data.id);
+    eq(w.winners.map((n) => n.name), ['Cristi']);
+    eq((await admin('DELETE', `/api/admin/categories/${c.data.id}`)).status, 200);
+  });
+
   console.log('\n— Carga: 60 participantes votando a la vez + 60 SSE');
   await t('60 votantes votan la misma ronda a la vez sin perder votos', async () => {
     await gala({ action: 'start', categoryId: cats[1].id, seconds: 0 });

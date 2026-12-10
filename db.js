@@ -179,7 +179,18 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       return { id: n.id, name: n.name, comment: n.comment, photo: n.photo, votes, pct: total ? Math.round((votes / total) * 1000) / 10 : 0 };
     });
     const max = Math.max(0, ...nominees.map((n) => n.votes));
-    return { total, real, nominees, winners: max ? nominees.filter((n) => n.votes === max).map((n) => n.id) : [] };
+    // Una misma persona puesta varias veces en un premio (Bombero del Año, Putu Crack…) cuenta como un solo nominado: sus votos se suman y gana una vez, nunca «empate» consigo misma. Solo para el resultado.
+    const key = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const groups = new Map(), repOf = {};
+    for (const n of nominees) { const k = key(n.name); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(n); }
+    const merged = [...groups.values()].map((g) => {
+      const votes = g.reduce((a, n) => a + n.votes, 0);
+      g.forEach((n) => { repOf[n.id] = g[0].id; });
+      return { ...g[0], votes, pct: total ? Math.round((votes / total) * 1000) / 10 : 0 };
+    });
+    const gmax = Math.max(0, ...merged.map((n) => n.votes));
+    return { total, real, nominees, winners: max ? nominees.filter((n) => n.votes === max).map((n) => n.id) : [],
+      merged, mergedWinners: gmax ? merged.filter((n) => n.votes === gmax).map((n) => n.id) : [], repOf };
   }
 
   // Parte común del estado (igual para todos los móviles): se calcula UNA vez por versión, aunque lleguen 50 peticiones a la vez.
@@ -209,7 +220,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
         state: {
           ...base, rounds: list.length,
           winners: played.map((c, i) => ({
-            category: { id: c.id, name: c.name }, total: rs[i].total, winners: rs[i].nominees.filter((n) => rs[i].winners.includes(n.id)),
+            category: { id: c.id, name: c.name }, total: rs[i].total, winners: rs[i].merged.filter((n) => rs[i].mergedWinners.includes(n.id)),
           })),
         },
       };
@@ -225,9 +236,9 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       endsAt: num(S, 'round_ends'), durationMs: num(S, 'round_ms'), voted: null,
       presIdx: phase === 'present' ? num(S, 'pres_idx') : -1,
       progress: { voted: r.real, present: Math.max(present, r.real) },
-      nominees: r.nominees.map((n) => (reveal ? n : { id: n.id, name: n.name, comment: n.comment, photo: n.photo })),
+      nominees: reveal ? r.merged : r.nominees.map((n) => ({ id: n.id, name: n.name, comment: n.comment, photo: n.photo })),
     };
-    if (reveal) { round.votes = r.total; round.winners = r.winners; }
+    if (reveal) { round.votes = r.total; round.winners = r.mergedWinners; round.repOf = r.repOf; }
     return { state: { ...base, round }, cid };
   }
 
@@ -240,7 +251,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       const mine = voterId
         ? (await q('SELECT nominee_id AS n FROM votes WHERE voter=$1 AND category_id=$2', [voterHash(voterId), cid]))[0]?.n ?? null
         : null;
-      out.round = { ...state.round, voted: mine, progress: { ...state.round.progress, present: Math.max(present, state.round.progress.voted) } };
+      out.round = { ...state.round, voted: state.round.repOf && mine !== null ? (state.round.repOf[mine] ?? mine) : mine, progress: { ...state.round.progress, present: Math.max(present, state.round.progress.voted) } };
     }
     return out;
   }
