@@ -118,5 +118,11 @@ const base = ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-firs
 const pdf = path.join(here, 'Cartel-Tarraco-Awards-A3.pdf'), png = path.join(here, 'Cartel-Tarraco-Awards-A3.png');
 execFileSync(b, [...base, '--no-pdf-header-footer', `--print-to-pdf=${pdf}`, src], { stdio: 'ignore' });
 execFileSync(b, [...base, '--window-size=1123,1587', '--force-device-scale-factor=2', `--screenshot=${png}`, src], { stdio: 'ignore' });
+// Versión A4 (la misma maqueta al 70,71 %: 297x420 -> 210x297 mm) para impresoras normales
+const a4Path = path.join(here, 'cartel-A4.html');
+fs.writeFileSync(a4Path, html.replace('@page{size:297mm 420mm;margin:0}', '@page{size:210mm 297mm;margin:0}').replace('html,body{width:1123px;height:1587px;', 'html,body{width:794px;height:1122px;').replace('.poster{position:relative;', '.poster{zoom:.7071;position:relative;'));
+const pdfA4 = path.join(here, 'Cartel-Tarraco-Awards-A4.pdf');
+execFileSync(b, [...base, '--no-pdf-header-footer', `--print-to-pdf=${pdfA4}`, pathToFileURL(a4Path).href], { stdio: 'ignore' });
 fs.rmSync(prof, { recursive: true, force: true });
+console.log('PDF A4:', pdfA4, fs.statSync(pdfA4).size, 'bytes');
 console.log('PDF:', pdf, fs.statSync(pdf).size, 'bytes\nPNG:', png, fs.statSync(png).size, 'bytes');
