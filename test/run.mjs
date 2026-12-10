@@ -442,6 +442,19 @@ try {
     eq((await call('GET', '/api/screen')).data.voice.on, false);
   });
 
+  await t('con una pantalla conectada y el locutor hablando no se avanza de nominado (salvo con force); sin pantalla, nunca se bloquea', async () => {
+    await gala({ presentMode: true });
+    eq((await gala({ action: 'start', categoryId: cats[2].id })).status, 200);
+    await call('POST', '/api/screen/voice-info', { body: { unlocked: true, speaking: true } });
+    eq((await gala({ action: 'step' })).status, 409, 'habla: bloqueado');
+    eq((await gala({ action: 'step', force: true })).status, 200, 'force pasa');
+    await sleep(1600);
+    await call('POST', '/api/screen/voice-info', { body: { unlocked: true, speaking: false } });
+    eq((await gala({ action: 'step' })).status, 200, 'ya no habla');
+    eq((await gala({ action: 'step' })).data && 1, 1);
+    await gala({ action: 'open' }); await gala({ presentMode: false });
+  });
+
   console.log('\n— Conectados exactos');
   await t('un móvil cuenta 1 aunque el stream (que no puede enviar cabeceras) se identifique con ?v=', async () => {
     const base = (await overview()).connected, id = rid();

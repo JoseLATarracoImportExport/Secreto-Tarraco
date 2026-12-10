@@ -253,7 +253,8 @@
   const vcfg = () => (S && S.voice) || { on: false, name: '', test: 0 };
   // Solo suena la voz grabada (mp3 subidos desde el admin): no hay voz sintética del navegador. Si falta la grabación de una frase, esa frase se omite.
   let audio = null, token = 0, lastPlay = null, talking = false;
-  const setTalking = (v) => { if (talking !== v) { talking = v; reportVoices(); } }; // el admin no deja pasar de nominado mientras el locutor habla
+  let talkTimer = 0;
+  const setTalking = (v) => { clearTimeout(talkTimer); if (v) talkTimer = setTimeout(() => setTalking(false), 30000); /* por si algo se cuelga, nunca bloquea al admin más de 30 s */ if (talking !== v) { talking = v; reportVoices(); } }; // el admin no deja pasar de nominado mientras el locutor habla
   const stopAll = () => {
     token++; talking = false;
     if (audio) { const a = audio; audio = null; a.pause(); if (a.onended) a.onended(); }
@@ -285,7 +286,7 @@
       const buf = actx ? await bufs[i] : null;
       if (my !== token) return true;
       // '' = sonó bien; si no, el motivo (NotAllowedError = el navegador bloquea el sonido hasta que hagas clic en la página)
-      if (!actx || (actx.state === 'suspended' && (await actx.resume().then(() => actx.state, () => 'suspended')) === 'suspended')) err = 'NotAllowedError';
+      if (!actx || (actx.state === 'suspended' && (await Promise.race([actx.resume().then(() => actx.state, () => 'suspended'), new Promise((r) => setTimeout(() => r('suspended'), 400))])) === 'suspended')) err = 'NotAllowedError'; // sin clic previo resume() no responde nunca: no esperar
       else if (!buf) err = 'error de audio 4';
       else {
         a = voiceShim(buf); audio = a; started = true; delete hooks[t];

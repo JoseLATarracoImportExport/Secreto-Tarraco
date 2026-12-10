@@ -268,7 +268,7 @@ route('POST', '/api/admin/gala', async (req, res) => {
   // Protección contra doble clic al pasar de nominado a nominado: no se avanza mientras el locutor habla (la pantalla lo avisa) ni dos veces seguidas en menos de 1,5 s
   if (b.action === 'step' || b.action === 'prev') {
     const now = Date.now(), live = screenInfo.at > now - 15000;
-    if (live && screenInfo.speaking && now - screenInfo.speakingAt < 40000) throw new HttpError(409, 'El locutor aún está hablando. Espera a que termine para pasar al siguiente.');
+    if (live && screenInfo.speaking && !b.force && now - screenInfo.speakingAt < 30000) throw new HttpError(409, 'El locutor aún está hablando. Espera a que termine para pasar al siguiente.');
     if (live && now - lastStepAt < 1500) return json(res, 200, { ok: true, ignored: true });
     lastStepAt = now;
   }
