@@ -194,6 +194,8 @@ route('POST', '/api/screen/voice-info', async (req, res) => {
   screenInfo.voices = (Array.isArray(b.voices) ? b.voices : []).slice(0, 40)
     .map((v) => ({ name: String(v.name || '').slice(0, 120), lang: String(v.lang || '').slice(0, 12), neural: !!v.neural })).filter((v) => v.name);
   screenInfo.unlocked = !!b.unlocked;
+  if (!!b.speaking !== !!screenInfo.speaking || !screenInfo.speakingAt) screenInfo.speakingAt = Date.now();
+  screenInfo.speaking = !!b.speaking;
   screenInfo.intro = ['playing', 'ended', 'ready'].includes(b.intro) ? b.intro : String(b.intro || '').slice(0, 60);
   if (b.last && typeof b.last === 'object') screenInfo.last = { text: String(b.last.text || '').slice(0, 80), ok: !!b.last.ok, err: String(b.last.err || '').slice(0, 80) };
   screenInfo.at = Date.now();
@@ -258,8 +260,16 @@ route('POST', '/api/admin/logout', async (req, res) => {
 route('GET', '/api/admin/overview', async (req, res) =>
   json(res, 200, { ...(await store.overview()), publicUrl: await publicUrl(), connected: presentCount(),
     screen: screenInfo.at > Date.now() - 30000 ? screenInfo : null }), true);
+let lastStepAt = 0;
 route('POST', '/api/admin/gala', async (req, res) => {
   const b = await readJson(req);
+  // Protección contra doble clic al pasar de nominado a nominado: no se avanza mientras el locutor habla (la pantalla lo avisa) ni dos veces seguidas en menos de 1,5 s
+  if (b.action === 'step' || b.action === 'prev') {
+    const now = Date.now(), live = screenInfo.at > now - 15000;
+    if (live && screenInfo.speaking && now - screenInfo.speakingAt < 40000) throw new HttpError(409, 'El locutor aún está hablando. Espera a que termine para pasar al siguiente.');
+    if (live && now - lastStepAt < 1500) return json(res, 200, { ok: true, ignored: true });
+    lastStepAt = now;
+  }
   await store.control({
     action: b.action,
     categoryId: b.categoryId === undefined ? undefined : int(b.categoryId, 'Categoría'),

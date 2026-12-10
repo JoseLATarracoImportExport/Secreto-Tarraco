@@ -423,5 +423,7 @@
   }
   // El stream SSE se abre cuando ya hay respuesta del servidor: así la cookie de identidad ya existe y el
   // dispositivo no cuenta dos veces (uno por /api/state y otro por /api/events) en el contador de conectados.
+  // iOS Safari ignora user-scalable=no: el pellizco se bloquea a mano
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((e) => document.addEventListener(e, (ev) => ev.preventDefault()));
   refresh().finally(connectEvents);
 })();

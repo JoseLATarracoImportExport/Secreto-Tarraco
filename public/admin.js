@@ -123,6 +123,7 @@
 
   const OPEN = ['present', 'round', 'locked', 'reveal'];
   const TABS = [['gala', 'Control'], ['screen', 'Pantalla'], ['cats', 'Premios'], ['people', 'Personas'], ['results', 'Resultados'], ['tools', 'Ajustes']];
+  let stepLock = 0;
   const openCats = new Set(); // premios desplegados (se recuerda entre redibujados)
   const openHelp = new Set(); // desplegables de ayuda abiertos ("pestaña:posición")
   const dot = (k) => `<i class="dot ${k}"></i>`;
@@ -172,7 +173,7 @@
     const stepLabel = D.presIdx < 0 ? 'Presentar al primer nominado' : D.presIdx + 1 < nNom ? `Siguiente nominado (${D.presIdx + 2} de ${nNom})` : 'Abrir la votación';
     const main = {
       off: B('lobby', 'Abrir sala de espera'),
-      present: B('step', stepLabel) + B('open', 'Saltar y abrir votación ya', ''),
+      present: (D.screen && D.screen.speaking ? `<button class="btn big go" disabled>El locutor está hablando…</button>` : B('step', stepLabel)) + B('open', 'Saltar y abrir votación ya', ''),
       lobby: next ? B('start', `Lanzar ronda: ${esc(next.name)}`) : '<p class="muted">No hay categorías listas: necesitan estar visibles y tener al menos 2 nominados.</p>',
       round: B('lock', 'Cerrar votación', '') + B('reveal', 'Cerrar y revelar resultado'),
       locked: B('reveal', 'Revelar resultado'),
@@ -433,6 +434,7 @@
         case 'logout': await api('/api/admin/logout', 'POST', {}); loggedIn = false; renderLogin(); break;
         case 'ctl': {
           const v = el.dataset.v;
+          if (v === 'step' || v === 'prev') { if (Date.now() < stepLock) return; stepLock = Date.now() + 1500; } // doble clic sin querer: el segundo se ignora
           if (v === 'off' && !confirm('¿Volver a la pantalla de bienvenida? Los participantes no podrán votar.')) return;
           if (v === 'final' && !confirm('¿Ir a la final? Todos verán la lista de ganadores.')) return;
           await api('/api/admin/gala', 'POST', { action: v });

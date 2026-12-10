@@ -168,8 +168,8 @@
         fired.add(kind); winnerMusic(); celebrate(2550); // el suspense dura 3 s; la música (si suena) y el flash caen a los 3,0 s
         const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
         // locución de presentador: primero la frase, una pausa y después el nombre
-        setTimeout(() => say(w.length > 1 ? '¡Empate!' : 'Y el ganador es…'), 700);
-        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', ...heard(n).slice(0, 1)] : heard(n).slice(0, 1))), undefined, 0.05) /* ganador: solo el nombre, sin comentario; 'y' seguida */, 3250);
+        setTimeout(() => say('Y el ganador es…'), 700); // también en empate: decir «¡Empate!» antes de la animación destriparía el resultado
+        setTimeout(() => say([...(w.length > 1 ? ['¡Empate!'] : []), ...w.flatMap((n, i) => (i ? ['y', ...heard(n).slice(0, 1)] : heard(n).slice(0, 1)))], undefined, (i) => (w.length > 1 && i === 0 ? 0.5 : 0.05)) /* ganador: solo el nombre, sin comentario; 'y' seguida */, 3250);
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
         sfx(n ? 'nominee' : 'category');
@@ -250,9 +250,10 @@
   let unlocked = false, lastTest = null, lastInfo = '', lastIntro = null, introEl = null, introState = 'ready', build = null, gate = null, lastSfxTest = null;
   const vcfg = () => (S && S.voice) || { on: false, name: '', test: 0 };
   // Solo suena la voz grabada (mp3 subidos desde el admin): no hay voz sintética del navegador. Si falta la grabación de una frase, esa frase se omite.
-  let audio = null, token = 0, lastPlay = null;
+  let audio = null, token = 0, lastPlay = null, talking = false;
+  const setTalking = (v) => { if (talking !== v) { talking = v; reportVoices(); } }; // el admin no deja pasar de nominado mientras el locutor habla
   const stopAll = () => {
-    token++;
+    token++; talking = false;
     if (audio) { const a = audio; audio = null; a.pause(); if (a.onended) a.onended(); }
   };
   async function playClips(list, my, hooks = {}, gap = 0.6) { // gap = segundos de pausa entre una frase y la siguiente (nombre → comentario, título → descripción) // hooks[texto](audio): se llama cuando empieza a sonar esa frase (o con null si no suena)
@@ -266,7 +267,8 @@
       if (hk) a.addEventListener('playing', () => { started = true; delete hooks[t]; hk(a); }, { once: true });
       // '' = sonó bien; si no, el motivo (NotAllowedError = el navegador bloquea el sonido hasta que hagas clic en la página)
       const err = await new Promise((res) => { a.addEventListener('playing', () => { if (i < list.length - 1 && isFinite(a.duration)) setTimeout(() => res(''), Math.max(0, (a.duration - a.currentTime - 0.12) * 1000)); }, { once: true }); a.onended = () => res(''); a.onerror = () => res('error de audio ' + (a.error ? a.error.code : '?')); a.play().catch((e) => res((e && e.name) || 'bloqueado')); });
-      if (!err && gap > 0 && i < list.length - 1) await new Promise((r) => setTimeout(r, gap * 1000 + 120)); // +0,12 s: la frase ya cedió el paso 0,12 s antes de acabar
+      const g = typeof gap === 'function' ? gap(i) : gap;
+      if (!err && g > 0 && i < list.length - 1) await new Promise((r) => setTimeout(r, g * 1000 + 120)); // +0,12 s: la frase ya cedió el paso 0,12 s antes de acabar
       lastPlay = { text: t, ok: !err, err };
       reportVoices();
       if (hk && !started) { delete hooks[t]; hk(null); }
@@ -278,11 +280,12 @@
     const list = (Array.isArray(text) ? text : [text]).filter(Boolean);
     if (!vcfg().on || !list.length) return;
     stopAll();
-    playClips(list, token, hooks, gap);
+    const my = token; setTalking(true);
+    playClips(list, my, hooks, gap).finally(() => { if (my === token) setTalking(false); });
   }
   // Informa al servidor de si la pantalla ya está desbloqueada, de lo último que sonó y del estado de la intro (para que el admin lo vea)
   function reportVoices() {
-    fetch('/api/screen/voice-info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unlocked, last: lastPlay, intro: introState }) }).catch(() => {});
+    fetch('/api/screen/voice-info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unlocked, last: lastPlay, intro: introState, speaking: talking }) }).catch(() => {});
   }
   // ---------- Efectos de sonido (solo la pantalla grande; los móviles no suenan) ----------
   // Cortos y sin pisar a la voz: suenan justo antes (la voz entra con un pequeño retraso). Hay que activarlos una vez con el mismo clic que la voz.
