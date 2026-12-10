@@ -92,7 +92,7 @@
 
   // ---------- vistas ----------
   function shell() {
-    root.innerHTML = `<header class="abar"><div class="wrap abar-in"><div class="brand"><img src="/logo.jpg" alt="" width="36" height="37"><b>Tarraco Awards</b></div>
+    root.innerHTML = `<header class="abar"><div class="wrap abar-in"><div class="brand"><img src="/logo-sm.jpg" alt="" width="36" height="37"><b>Tarraco Awards</b></div>
       <nav class="tabs" role="tablist" aria-label="Secciones">${TABS.map(([k, l], i) => `<button class="tab ${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-a="tab" data-v="${k}" title="Atajo: tecla ${i + 1}">${l}<kbd>${i + 1}</kbd></button>`).join('')}</nav>
       <div class="hright"><button class="pill" id="hstat" data-a="tab" data-v="gala" title="Ir al control de la gala"></button><button class="btn sm" data-a="logout">Salir</button></div></div></header>
       <div class="wrap"><div id="body"></div></div>

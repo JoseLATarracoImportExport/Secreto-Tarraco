@@ -30,8 +30,8 @@ for (let i = 0; i < 170; i++) {
     : `<rect x="${x.toFixed(0)}" y="${y.toFixed(0)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${c}" opacity="${o}" transform="rotate(${r} ${x.toFixed(0)} ${y.toFixed(0)})"/>`;
 }
 
-const font = (f) => pathToFileURL(path.join(here, '..', '..', 'public', 'fonts', f)).href;
-const logo = pathToFileURL(path.join(here, '..', '..', 'public', 'logo.jpg')).href;
+const font = (f) => '../../public/fonts/' + f; // rutas relativas: el HTML funciona desde cualquier carpeta o PC
+const logo = '../../public/logo.jpg';
 
 const html = `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><title>Cartel Tarraco Awards</title>

@@ -25,7 +25,7 @@ Al arrancar imprime la URL de participantes, la de administración (/admin) y la
 | TRUST_PROXY=1 | Solo si va detrás de un proxy HTTPS (Render, Nginx, Caddy…) |
 | PG_POOL | Conexiones máximas a Postgres (por defecto 8) |
 
-`npm run seed` carga los 15 premios con sus nominados (se puede repetir: no duplica ni toca lo existente). Con DATABASE_URL definida carga en esa base de datos. Pruebas: `npm test` (60 pruebas; `TEST_DATABASE_URL` las lanza contra un Postgres vacío en vez de PGlite).
+`npm run seed` carga los 18 premios (los 3 últimos —Jekyll i Mr. Hyde, Millor Camuflatge y Putu Crack— salen sin nominados: añádelos en `/admin` antes de lanzarlos) (se puede repetir: no duplica ni toca lo existente). Con DATABASE_URL definida carga en esa base de datos. Pruebas: `npm test` (63 pruebas; `TEST_DATABASE_URL` las lanza contra un Postgres vacío en vez de PGlite).
 
 ## Despliegue gratis en internet (Render + Supabase)
 

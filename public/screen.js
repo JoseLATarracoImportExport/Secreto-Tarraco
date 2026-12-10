@@ -13,7 +13,7 @@
   const TROPHY = `<span class="trophy-wrap"><svg class="trophy" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path pathLength="1" d="M36 14h48v30c0 17-11 30-24 30S36 61 36 44z"/><path pathLength="1" d="M36 22H20c0 18 7 29 20 32M84 22h16c0 18-7 29-20 32"/><path pathLength="1" d="M54 74h12v16H54zM40 90h40l5 16H35z"/></svg></span>`;
   const LOCK = `<span class="trophy-wrap"><svg class="trophy" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path pathLength="1" d="M30 54h60v46H30z"/><path pathLength="1" d="M42 54V40a18 18 0 0136 0v14"/><path pathLength="1" d="M60 70v12"/></svg></span>`;
   const CROWN = `<svg viewBox="0 0 64 40" width="44" height="28" fill="currentColor"><path d="M4 10l14 12L32 4l14 18 14-12-6 28H10z"/></svg>`;
-  const EMBLEM = `<div class="emblem"><span class="ring"></span><img src="/logo.jpg" alt="Tarraco Import Export" width="118" height="121"></div>`;
+  const EMBLEM = `<div class="emblem"><span class="ring"></span><img src="/logo-sm.jpg" alt="Tarraco Import Export" width="118" height="121"></div>`;
   const DOTS = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
 
   async function refresh() {
@@ -127,7 +127,7 @@
         <p class="kicker">Resultado · Ronda ${r.index} de ${r.total} · ${esc(cat.name)}</p>
         <p class="win-kicker">${tie ? '¡Empate!' : '¡Y el ganador es…!'}</p>
         <div class="win-pics">${win.map((n) => `<div class="wp"><span class="crown" aria-hidden="true">${CROWN}</span><span class="pic">${avatar(n)}</span></div>`).join('')}</div>
-        <h2 class="metal win-name">${win.map((n) => esc(n.name)).join(' <i>y</i> ')}</h2>
+        <h2 class="metal win-name ${win.map((n) => n.name).join(' y ').length > 60 ? 'xl' : win.map((n) => n.name).join(' y ').length > 28 ? 'l' : ''}">${win.map((n) => esc(n.name)).join(' <i>y</i> ')}</h2>
         ${win.some((n) => n.comment) ? `<p class="win-com">${win.map((n) => esc(n.comment)).filter(Boolean).join(' · ')}</p>` : ''}
         <p class="win-stat"><b data-k="w${cat.id}" data-v="${win[0].votes}">${prevV['w' + cat.id] ?? 0}</b> ${plural(win[0].votes, 'voto', 'votos')} · ${win[0].pct} %</p></section>
       <div class="side"><h2>${rest.length ? 'El resto de nominados' : ''}</h2>
@@ -155,6 +155,7 @@
     else { html = revealView(); kind = 'reveal' + S.round.category.id; }
     // Resultado: mientras no cambien los votos no se repinta (un repintado a mitad del suspense lo cortaría y enseñaría el ganador antes de tiempo)
     if (kind.startsWith('reveal')) { const sig = kind + JSON.stringify(S.round.nominees.map((n) => [n.id, n.votes])); if (sig === lastSig) return; lastSig = sig; } else lastSig = '';
+    if (S && S.round && /^(present|round|voted)/.test(kind)) fired.delete('reveal' + S.round.category.id); // premio relanzado: su próxima revelación vuelve a celebrarse
     if (html === lastHtml) return;
     lastHtml = html;
     app.innerHTML = html;

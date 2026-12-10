@@ -88,7 +88,7 @@ const scriptOf = (cats, noms) => [...new Set([
   ...noms.filter((n) => cats.some((c) => c.active && c.id === n.category_id)).map((n) => voiceText(n.name, n.comment)), // nombre + comentario
   ...FIXED_LINES,
 ])];
-const clean = (s, max) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const clean = (s, max) => (typeof s === 'string' || typeof s === 'number' ? String(s) : '').replace(/\s+/g, ' ').trim().slice(0, max);
 const GRACE = 1500; // margen por latencia tras llegar la cuenta atrás a 0
 
 export async function createStore({ databaseUrl = '', dataDir }, onChange = () => {}, getPresent = () => 0) {
@@ -562,6 +562,10 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     },
     async deleteNominee(id) {
       const n = await nomOr404(id);
+      const S = await settingsOf();
+      if (['present', 'round', 'locked'].includes(S.phase) && num(S, 'round_cat') === n.category_id
+        && (await q('SELECT COUNT(*)::int AS c FROM nominees WHERE category_id=$1', [n.category_id]))[0].c <= 2)
+        throw new HttpError(409, 'Esa votación está en marcha: no se puede dejar con menos de 2 nominados. Párala antes.', 'round_active');
       await q('DELETE FROM nominees WHERE id=$1', [id]);
       await rmPhoto(n.photo);
       bump();
@@ -573,6 +577,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       bump();
     },
     async resetVotes(categoryId) {
+      if (Array.isArray(categoryId)) for (const id of categoryId) await catOr404(id); // primero se valida todo: si falta alguna, no se borra nada
       await safeBackup('antes-reiniciar');
       let r;
       if (Array.isArray(categoryId)) { // varias categorías de golpe (reinicio masivo)

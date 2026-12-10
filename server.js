@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { createStore, HttpError } from './db.js';
@@ -64,6 +65,7 @@ let lastPresent = 0;
 setInterval(() => { // una sola difusión cada 1,5 s como máximo, solo cuando cambia el número de conectados
   const now = Date.now();
   for (const [id, t] of seen) if (!live.has(id) && now - t > SEEN_MS) seen.delete(id);
+  for (const [id, t] of byeAt) if (now - t > 10000) byeAt.delete(id); // solo importan los últimos 5 s
   const n = presentCount();
   if (n !== lastPresent) { lastPresent = n; store.bump(); }
 }, 1500).unref();
@@ -427,10 +429,24 @@ async function serveStatic(req, res, pathname) {
   const file = path.normalize(path.join(root, decoded));
   if (!file.startsWith(root + path.sep) || !MIME[path.extname(file)]) return send(res, 404, 'No encontrado');
   try {
-    const data = await fs.promises.readFile(file);
-    send(res, 200, data, { 'Content-Type': MIME[path.extname(file)], 'Cache-Control': cache });
+    const st = await fs.promises.stat(file);
+    if (!st.isFile()) return send(res, 404, 'No encontrado');
+    const ext = path.extname(file);
+    // Logo, fuentes y sonidos casi nunca cambian: el móvil los guarda un día. Lo demás se revalida (ETag → 304, casi sin bytes).
+    if (/^\/(logo|fonts\/|sfx\/)/.test(decoded)) cache = 'public, max-age=86400';
+    const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+    const h = { 'Content-Type': MIME[ext], 'Cache-Control': cache, ETag: etag, 'Last-Modified': st.mtime.toUTCString(), Vary: 'Accept-Encoding' };
+    if (req.headers['if-none-match'] === etag) return send(res, 304, '', h);
+    let data = await fs.promises.readFile(file);
+    if (/\.(html|js|css|svg)$/.test(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '') && data.length > 1024) {
+      let z = gzCache.get(file);
+      if (!z || z.etag !== etag) { z = { etag, data: zlib.gzipSync(data, { level: 6 }) }; gzCache.set(file, z); }
+      data = z.data; h['Content-Encoding'] = 'gzip';
+    }
+    send(res, 200, req.method === 'HEAD' ? '' : data, h);
   } catch { send(res, 404, 'No encontrado'); }
 }
+const gzCache = new Map(); // fichero estático -> versión comprimida (se rehace si cambia)
 
 // ---------- Servidor ----------
 const server = http.createServer(async (req, res) => {
@@ -444,7 +460,9 @@ const server = http.createServer(async (req, res) => {
     if (!r) return json(res, 404, { error: 'No encontrado.' });
     if (req.method !== 'GET') { // anti-CSRF: el origen debe ser el propio host
       const o = req.headers.origin;
-      if (o && new URL(o).host !== req.headers.host) throw new HttpError(403, 'Origen no permitido.');
+      let oh = null;
+      if (o) { try { oh = new URL(o).host; } catch { oh = ''; } } // un Origin ilegible (o "null") se rechaza como cualquier otro ajeno
+      if (o && oh !== req.headers.host) throw new HttpError(403, 'Origen no permitido.');
     }
     if (r.admin && !(await store.validSession(cookies(req).adm))) throw new HttpError(401, 'No autorizado.', 'unauthorized');
     const m = r.re.exec(pathname);
