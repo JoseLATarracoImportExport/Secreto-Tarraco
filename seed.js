@@ -60,7 +60,7 @@ const AWARDS = [
     []],
   ['Una y nos vamos… Awards',
     'El último brindis de la noche, para los que siempre dicen "una y nos vamos".',
-    ['Ester', 'Imma, Cristi, Melchor y Kelly', 'David', 'Jordi, Jaume, Ges y Ven']],
+    ['Ester', 'Imma, Cristi y Melchor', 'David', 'Jordi, Jaume, Ges y Ven']],
 ];
 
 for (const [name, description, noms] of AWARDS) {
