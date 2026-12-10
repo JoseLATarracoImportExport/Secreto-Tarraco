@@ -22,9 +22,10 @@
       if (!r.ok) throw new Error();
       S = await r.json();
       offset = S.now - Date.now();
-      if (S.build) { if (build === null) build = S.build; else if (S.build !== build && introState !== 'playing') return location.reload(); }
+      if (S.build) { if (build === null) build = S.build; else if (S.build !== build && introState !== 'playing' && ['off', 'lobby', 'final'].includes(S.phase)) return location.reload(); } // solo recarga en el lobby: a mitad de la gala una recarga repetiría al nominado y dejaría el sonido bloqueado hasta el siguiente clic
       checkTest();
       checkIntro();
+      soundHint();
       if (S.phase === 'lobby' && lastPresent !== null && S.present > lastPresent) joinSfx();
       lastPresent = S.present;
       ok = true;
@@ -168,7 +169,7 @@
         const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
         // locución de presentador: primero la frase, una pausa y después el nombre
         setTimeout(() => say(w.length > 1 ? '¡Empate!' : 'Y el ganador es…'), 700);
-        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', ...heard(n).slice(0, 1)] : heard(n).slice(0, 1)))) /* ganador: solo el nombre, sin comentario */, 3250);
+        setTimeout(() => say(w.flatMap((n, i) => (i ? ['y', ...heard(n).slice(0, 1)] : heard(n).slice(0, 1))), undefined, 0.05) /* ganador: solo el nombre, sin comentario; 'y' seguida */, 3250);
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
         sfx(n ? 'nominee' : 'category');
@@ -176,7 +177,7 @@
         else {
           const key = 'c' + r.category.id, d = r.category.description;
           ty = { key, n: 0, done: false }; setTimeout(() => finishTy(key), 25000); // por si la voz no llega a sonar
-          later(() => (d ? say([r.category.name, d], { [d]: typeIn }) : say(r.category.name)), 900);
+          later(() => (d ? say([r.category.name, d], { [d]: typeIn }, 0.85) : say(r.category.name)), 900);
         }
       } else if (kind.startsWith('round') && !fired.has(kind)) { fired.add(kind); sfx('open'); later(() => say('Abierta la votación.'), 700); }
       else if (kind.startsWith('locked')) sfx('lock');
@@ -254,7 +255,7 @@
     token++;
     if (audio) { const a = audio; audio = null; a.pause(); if (a.onended) a.onended(); }
   };
-  async function playClips(list, my, hooks = {}) { // hooks[texto](audio): se llama cuando empieza a sonar esa frase (o con null si no suena)
+  async function playClips(list, my, hooks = {}, gap = 0.6) { // gap = segundos de pausa entre una frase y la siguiente (nombre → comentario, título → descripción) // hooks[texto](audio): se llama cuando empieza a sonar esa frase (o con null si no suena)
     const flush = () => Object.values(hooks).forEach((h) => h(null));
     // Se piden todos los mp3 a la vez (sin esperas de red entre frases) y cada frase deja paso a la siguiente justo antes de acabar: el final de un mp3 es silencio (>0,12 s), así nombre y comentario suenan seguidos
     const els = list.map((t) => { const a = new Audio('/api/voice/clip?t=' + encodeURIComponent(t)); a.preload = 'auto'; return a; });
@@ -265,6 +266,7 @@
       if (hk) a.addEventListener('playing', () => { started = true; delete hooks[t]; hk(a); }, { once: true });
       // '' = sonó bien; si no, el motivo (NotAllowedError = el navegador bloquea el sonido hasta que hagas clic en la página)
       const err = await new Promise((res) => { a.addEventListener('playing', () => { if (i < list.length - 1 && isFinite(a.duration)) setTimeout(() => res(''), Math.max(0, (a.duration - a.currentTime - 0.12) * 1000)); }, { once: true }); a.onended = () => res(''); a.onerror = () => res('error de audio ' + (a.error ? a.error.code : '?')); a.play().catch((e) => res((e && e.name) || 'bloqueado')); });
+      if (!err && gap > 0 && i < list.length - 1) await new Promise((r) => setTimeout(r, gap * 1000 + 120)); // +0,12 s: la frase ya cedió el paso 0,12 s antes de acabar
       lastPlay = { text: t, ok: !err, err };
       reportVoices();
       if (hk && !started) { delete hooks[t]; hk(null); }
@@ -272,11 +274,11 @@
     }
     return true;
   }
-  function say(text, hooks) {
+  function say(text, hooks, gap) {
     const list = (Array.isArray(text) ? text : [text]).filter(Boolean);
     if (!vcfg().on || !list.length) return;
     stopAll();
-    playClips(list, token, hooks);
+    playClips(list, token, hooks, gap);
   }
   // Informa al servidor de si la pantalla ya está desbloqueada, de lo último que sonó y del estado de la intro (para que el admin lo vea)
   function reportVoices() {
@@ -337,7 +339,15 @@
   const voteSfx = () => voteLimit(() => sfx('vote'));
   // Ejecuta algo con retraso solo si seguimos en la misma pantalla (la voz no debe llegar tarde a otra escena). Sin efectos no hay retraso.
   const later = (fn, ms) => { const k = lastKind; if (!sfxOn() || !ms) return fn(); setTimeout(() => { if (k === lastKind) fn(); }, ms); };
-  const unlock = () => { if (!unlocked) { unlocked = true; startAudio(); reportVoices(); } };
+  const unlock = () => { if (!unlocked) { unlocked = true; startAudio(); reportVoices(); soundHint(); } };
+  // Si la pantalla se recarga (despliegue, reinicio, F5) el navegador vuelve a bloquear el sonido hasta un clic: aviso discreto para no descubrirlo en plena gala
+  function soundHint() {
+    const need = !unlocked && !!S && S.phase !== 'off' && (vcfg().on || sfxOn());
+    let el = document.getElementById('sndhint');
+    if (!need) { if (el) el.hidden = true; return; }
+    if (!el) { el = document.createElement('div'); el.id = 'sndhint'; el.textContent = '🔇 Haz clic aquí para activar el sonido'; document.body.appendChild(el); }
+    el.hidden = false;
+  }
   // El primer clic también pone toda la página en pantalla completa (solo un gesto del usuario puede hacerlo): así la intro, lanzada luego desde el admin, ocupa todo el proyector.
   window.addEventListener('pointerdown', () => { if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }, { capture: true });
   window.addEventListener('pointerdown', unlock, { capture: true });

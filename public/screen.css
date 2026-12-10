@@ -127,6 +127,9 @@ body.scr{font-size:1rem}
 video#intro{pointer-events:none;position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#000;z-index:9999}
 video#intro[hidden]{display:none}
 video#intro::-webkit-media-controls,video#intro::-webkit-media-controls-enclosure,video#intro::-webkit-media-controls-panel{display:none!important}
+#sndhint{position:fixed;right:1.6vmin;bottom:1.6vmin;z-index:9000;padding:1vmin 1.8vmin;border-radius:99px;background:rgba(5,11,18,.82);border:1px solid rgba(126,211,220,.55);color:#e6f6f8;font-size:clamp(.9rem,1.8vmin,1.3rem);letter-spacing:.04em;pointer-events:none;animation:sndp 2s ease-in-out infinite}
+#sndhint[hidden]{display:none}
+@keyframes sndp{50%{opacity:.45}}
 #introgate{position:fixed;inset:0;z-index:10000;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;cursor:pointer;overflow:hidden;background:radial-gradient(ellipse at 50% 55%,#284559 0,#13263a 45%,#050b12 100%)}
 #introgate[hidden]{display:none}
 #introgate::before,#introgate::after{content:"";position:absolute;width:90vmin;height:90vmin;border-radius:50%;background:radial-gradient(circle,rgba(126,211,220,.38),transparent 65%);filter:blur(10px);animation:igdrift 9s ease-in-out infinite alternate}
