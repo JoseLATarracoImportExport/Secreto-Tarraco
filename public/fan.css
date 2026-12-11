@@ -416,3 +416,10 @@ body.fan ::selection{background:var(--teal);color:#fff}
 .lite .nom.sel{transform:none;box-shadow:0 0 0 3px #fff,0 0 0 6px var(--teal)}
 .lite .nominees.has-sel .nom:not(.sel){transform:none}
 .lite .pic img{transition:none}
+
+/* Modo ligero reforzado: fuera lo que más castiga a la GPU (capas enormes con máscara que giran, mezcla de colores, destello a pantalla completa, sombras de brillo) */
+.lite .sus::before,.lite .hero-win .rays,.lite .pbig .rays,.lite .trophy-wrap::before,.lite .aurora .beam,.lite .flash{display:none}
+.lite .aurora .b3,.lite .aurora .b4{mix-blend-mode:normal}
+.lite .fan .trophy,.lite .wp .crown{filter:none}
+.lite .aurora .blob{width:90vmax;height:90vmax}
+@media (max-width:700px){.fan:not(.scr) .aurora .b3,.fan:not(.scr) .aurora .b4{mix-blend-mode:normal}} /* el modo «screen» de esas capas enormes es lo que más corrompe el dibujo en móviles flojos */

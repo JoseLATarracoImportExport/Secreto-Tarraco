@@ -1,8 +1,19 @@
 (() => {
   'use strict';
-  // Móviles de gama baja (pocos núcleos o poca memoria) o con «reducir movimiento»: fondo quieto, menos confeti y animaciones más cortas (clase .lite en fan.css)
-  const LITE = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3 || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (LITE) document.documentElement.classList.add('lite');
+  // Modo ligero para móviles flojos: fondo quieto, sin rayos giratorios ni destellos y menos confeti (clase .lite en fan.css).
+  // Se activa por: pocos núcleos/memoria, «reducir movimiento», ?lite=1 (guardado; ?lite=0 lo quita) o porque la página va a menos de ~40 fps al abrirla.
+  const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  const qLite = new URLSearchParams(location.search).get('lite');
+  if (qLite === '0' || qLite === '1') lsSet('lite', qLite);
+  let LITE = lsGet('lite') === '1' || (lsGet('lite') !== '0' && ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3 || matchMedia('(prefers-reduced-motion: reduce)').matches));
+  const goLite = () => { LITE = true; document.documentElement.classList.add('lite'); };
+  if (LITE) goLite();
+  else if (lsGet('lite') !== '0') addEventListener('load', () => setTimeout(() => { // sonda de fluidez: cuenta fotogramas durante 1,5 s
+    let f = 0; const t0 = performance.now();
+    const tick = (t) => { f++; if (t - t0 < 1500) requestAnimationFrame(tick); else if (!document.hidden && f / ((t - t0) / 1000) < 40) { goLite(); lsSet('lite', '1'); } };
+    requestAnimationFrame(tick);
+  }, 800));
   const app = document.getElementById('app');
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const LS = {
