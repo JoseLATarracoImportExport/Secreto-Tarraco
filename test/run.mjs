@@ -518,6 +518,21 @@ try {
     await admin('DELETE', `/api/admin/categories/${vc.data.id}`);
   });
 
+  console.log('\n— Textos en inglés');
+  await t('premio y comentario en inglés llegan al estado público; sin inglés, queda vacío', async () => {
+    const c = await admin('POST', '/api/admin/categories', { name: 'Inglés', description: 'Texto' });
+    const nid = (await admin('POST', `/api/admin/categories/${c.data.id}/nominees`, { name: 'Ana', comment: 'hola' })).data.id;
+    await admin('POST', `/api/admin/categories/${c.data.id}/nominees`, { name: 'Beto' });
+    eq((await admin('PUT', `/api/admin/categories/${c.data.id}`, { name_en: 'English', description_en: 'Text EN' })).status, 200);
+    eq((await admin('PUT', `/api/admin/nominees/${nid}`, { comment_en: 'hello' })).status, 200);
+    eq((await gala({ action: 'start', categoryId: c.data.id, seconds: 0 })).status, 200);
+    const r = (await state(rid())).round;
+    eq([r.category.name_en, r.category.description_en, r.nominees.find((x) => x.id === nid).comment_en, r.nominees.find((x) => x.id !== nid).comment_en], ['English', 'Text EN', 'hello', '']);
+    eq((await admin('PUT', `/api/admin/categories/${c.data.id}`, { name: 'Inglés' })).status, 200);
+    eq((await state(rid())).round.category.name_en, 'English', 'editar solo el nombre no borra el inglés');
+    eq((await admin('DELETE', `/api/admin/categories/${c.data.id}`)).status, 200);
+  });
+
   console.log('\n— Trucar el resultado (ajuste de votos)');
   await t('"hacer ganador" y ajustes ±: cambian el resultado en vivo, también ya revelado', async () => {
     const c = await admin('POST', '/api/admin/categories', { name: 'Truco' });

@@ -147,6 +147,8 @@
   const avatar = (n) => (n.photo ? `<img src="${esc(n.photo)}" alt="" width="400" height="500" loading="lazy">` : `<span class="ini">${esc(initials(n.name))}</span>`);
   const st = (i) => `style="--i:${i}"`;
   const plural = (n, a, b) => (n === 1 ? a : b);
+  // Datos de la gala (premio, texto, comentario) en inglés si hay y se ha elegido EN; si no, el original en español
+  const cname = (c) => (EN && c.name_en) || c.name, cdesc = (c) => (EN && c.description_en) || c.description, ccom = (n) => (EN && n.comment_en) || n.comment;
   const rnd = (r) => (EN ? `Round ${r.index} of ${r.total}` : `Ronda ${r.index} de ${r.total}`);
 
   const loadingView = () => `<div class="view"><div class="spinner" role="status" aria-label="${t('Cargando')}"></div></div>`;
@@ -186,16 +188,16 @@
     if (i < 0 || !n) return `<div class="full pres intro"><div class="in">
       <p class="kicker stag" ${st(0)}>${rnd(r)}</p>
       <div class="stag" ${st(1)}>${TROPHY}</div>
-      <h1 class="metal stag" ${st(2)}>${esc(cat.name)}</h1>
-      ${cat.description ? `<p class="pdesc stag" ${st(3)}>${esc(cat.description)}</p>` : ''}
+      <h1 class="metal stag" ${st(2)}>${esc(cname(cat))}</h1>
+      ${cdesc(cat) ? `<p class="pdesc stag" ${st(3)}>${esc(cdesc(cat))}</p>` : ''}
       <p class="wait stag" ${st(4)}>${tot} ${t('nominados')} · ${t('atentos a la pantalla')} ${DOTS}</p>
     </div></div>`;
     return `<div class="full pres"><div class="in">
-      <p class="kicker stag" ${st(0)}>${esc(cat.name)}</p>
+      <p class="kicker stag" ${st(0)}>${esc(cname(cat))}</p>
       <p class="pk stag" ${st(1)}>${t('Nominado')} ${i + 1} ${t('de')} ${tot}</p>
       <div class="pbig" aria-hidden="true"><span class="rays"></span><span class="pic">${avatar(n)}</span></div>
       <h1 class="metal pname ${n.name.length > 26 ? 'long' : ''} stag" ${st(3)}>${esc(n.name)}</h1>
-      ${n.comment ? `<p class="pcom stag" ${st(4)}>${esc(n.comment)}</p>` : ''}
+      ${ccom(n) ? `<p class="pcom stag" ${st(4)}>${esc(ccom(n))}</p>` : ''}
       <div class="pdots" aria-hidden="true">${r.nominees.map((_, k) => `<i class="${k === i ? 'on' : k < i ? 'done' : ''}"></i>`).join('')}</div>
     </div></div>`;
   }
@@ -207,12 +209,12 @@
     return `<div class="view rd">
       <header class="rhead in">
         <div class="rtop"><p class="kicker">${rnd(r)}</p>${timerHtml(r)}</div>
-        <h1 class="metal">${esc(cat.name)}</h1>
-        ${cat.description ? `<p class="rdesc">${esc(cat.description)}</p>` : ''}
+        <h1 class="metal">${esc(cname(cat))}</h1>
+        ${cdesc(cat) ? `<p class="rdesc">${esc(cdesc(cat))}</p>` : ''}
       </header>
       <main class="in rmain"><div class="nominees n${r.nominees.length} ${sel ? 'has-sel' : ''}">${r.nominees.map((n, i) => `
         <button class="nom ${sel && sel.id === n.id ? 'sel' : ''}" ${st(i)} data-act="select" data-id="${n.id}" ${busy ? 'disabled' : ''} aria-pressed="${!!(sel && sel.id === n.id)}">
-          <span class="tick">${IC.check}</span><span class="pic">${avatar(n)}</span><span class="nm">${esc(n.name)}${n.comment ? `<small class="cm">${esc(n.comment)}</small>` : ''}</span>
+          <span class="tick">${IC.check}</span><span class="pic">${avatar(n)}</span><span class="nm">${esc(n.name)}${ccom(n) ? `<small class="cm">${esc(ccom(n))}</small>` : ''}</span>
         </button>`).join('')}</div></main>
       <div class="dock"><div class="in"><button class="cta" data-act="confirm" ${!sel || busy ? 'disabled' : ''}>
         <span class="ct">${busy ? t('Guardando tu voto…') : esc(ctaLabel(r, sel))}</span></button></div></div>
@@ -228,7 +230,7 @@
       <div class="mine stag" ${st(0)}><span class="pic">${avatar(mine)}</span><span class="tick">${IC.check}</span></div>
       <h1 class="metal stag" ${st(1)}>${t('¡Voto enviado!')}</h1>
       <p class="lead2 stag" ${st(2)}>${esc(mine.name)}</p>
-      <p class="kicker stag" ${st(3)}>${esc(r.category.name)}</p>
+      <p class="kicker stag" ${st(3)}>${esc(cname(r.category))}</p>
       <div class="prog2 stag" ${st(4)} role="status">
         <p><b data-v="${p.voted}" data-k="pv">${prevV.pv ?? 0}</b> ${t('de')} <span class="pn">${p.present}</span> ${t('ya han votado')}</p>
         <span class="tbar"><i style="transform:scaleX(${pct / 100})"></i></span>
@@ -243,7 +245,7 @@
     return `<div class="full locked"><div class="in">
       <div class="stag" ${st(0)}>${LOCK}</div>
       <h1 class="metal stag" ${st(1)}>${t('Votación cerrada')}</h1>
-      <p class="lead2 stag" ${st(2)}>${esc(r.category.name)}</p>
+      <p class="lead2 stag" ${st(2)}>${esc(cname(r.category))}</p>
       <p class="stag" ${st(3)}>${r.progress.voted} ${t(plural(r.progress.voted, 'voto recibido', 'votos recibidos'))}. ${mine ? t('Tu voto está dentro.') : t('No has votado en esta ronda.')}</p>
       <p class="wait stag" ${st(4)}>${t('Atentos a la pantalla, el resultado está al caer')} ${DOTS}</p>
     </div></div>`;
@@ -271,8 +273,8 @@
         <p class="win-stat"><b data-k="w${cat.id}" data-v="${win[0].votes}">${prevV['w' + cat.id] ?? 0}</b> ${t(plural(win[0].votes, 'voto', 'votos'))} · ${win[0].pct} %${win.some((n) => n.id === r.voted) ? ' · <span class="you-w">' + t('¡Tu voto ha ganado!') + '</span>' : ''}</p>
       </section>` : `<p class="win-kicker none">${t('Nadie ha votado en esta ronda')}</p>`;
     return `<div class="view rv ${win.length ? 'has-win' : ''}">
-      ${win.length ? `<div class="sus" aria-hidden="true"><p class="kicker">${t('Resultado')} · ${rnd(r)}</p><h2 class="metal sus-cat">${esc(cat.name)}</h2><div class="sus-q"><i></i><i></i><i></i><b>?</b></div><p class="sus-t">${t('¿Quién se lleva el premio?')}</p></div>` : ''}
-      <header class="head"><div class="in"><p class="kicker">${t('Resultado')} · ${rnd(r)}</p><h1 class="metal">${esc(cat.name)}</h1></div></header>
+      ${win.length ? `<div class="sus" aria-hidden="true"><p class="kicker">${t('Resultado')} · ${rnd(r)}</p><h2 class="metal sus-cat">${esc(cname(cat))}</h2><div class="sus-q"><i></i><i></i><i></i><b>?</b></div><p class="sus-t">${t('¿Quién se lleva el premio?')}</p></div>` : ''}
+      <header class="head"><div class="in"><p class="kicker">${t('Resultado')} · ${rnd(r)}</p><h1 class="metal">${esc(cname(cat))}</h1></div></header>
       <main class="in">${hero}
         <ul class="res">${(win.length ? rest : list).map(row).join('')}</ul>
         <p class="total">${r.votes} ${t(plural(r.votes, 'voto', 'votos'))} ${EN ? 'in total' : 'en total'}${mine ? '' : ' · ' + t('no has votado')}</p>
@@ -288,7 +290,7 @@
       <p class="lead2 stag" ${st(2)}>${t('Gracias por hacer grande esta gala.')}</p>
       ${w.length ? `<ul class="wins">${w.map((x, i) => `
         <li class="stag" ${st(i + 3)}><span class="rpic">${x.winners[0] ? avatar(x.winners[0]) : '<span class="ini">–</span>'}</span>
-          <div><span class="wk">${esc(x.category.name)}</span><b>${x.winners.length ? x.winners.map((n) => esc(n.name)).join(' ' + t('y') + ' ') : t('Sin votos')}</b></div></li>`).join('')}</ul>`
+          <div><span class="wk">${esc(cname(x.category))}</span><b>${x.winners.length ? x.winners.map((n) => esc(n.name)).join(' ' + t('y') + ' ') : t('Sin votos')}</b></div></li>`).join('')}</ul>`
         : `<p class="stag" style="--i:3">${t('Los resultados aparecerán en unos instantes.')}</p>`}
     </div></div>`;
   }

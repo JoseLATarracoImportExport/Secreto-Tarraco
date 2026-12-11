@@ -260,6 +260,8 @@
         <div class="chead"><div class="f">
           <label class="fl">Nombre del premio<input type="text" data-f="name" value="${esc(c.name)}" maxlength="80" placeholder="Nombre del premio"></label>
           <label class="fl">Texto del premio <small>(sale en pantalla y lo lee el locutor)</small><textarea data-f="desc" rows="2" maxlength="200" placeholder="Frase divertida / descripción">${esc(c.description)}</textarea></label>
+          <label class="fl">Nombre en inglés <small>(solo lo ven quienes eligen EN en el móvil)</small><input type="text" data-f="name_en" value="${esc(c.name_en || '')}" maxlength="80" placeholder="Award name in English"></label>
+          <label class="fl">Texto en inglés<textarea data-f="desc_en" rows="2" maxlength="200" placeholder="Description in English">${esc(c.description_en || '')}</textarea></label>
           <div class="say">${sayLine(c.name)}</div>${c.description ? `<div class="say">${sayLine(c.description)}</div>` : ''}</div>
           <div class="acts v">
             <button class="btn sm" data-a="catup" ${i === 0 ? 'disabled' : ''} aria-label="Subir de posición">↑ Subir</button>
@@ -282,6 +284,7 @@
             <div class="nf">
               <label class="fl sm">Nombre<input type="text" data-f="nname" value="${esc(n.name)}" maxlength="60"></label>
               <label class="fl sm">Comentario <small>(opcional)</small><input type="text" data-f="ncomment" value="${esc(n.comment || '')}" maxlength="200" placeholder="p. ej. por barranquismo sin cuerda"></label>
+              <label class="fl sm">Comentario en inglés <small>(opcional)</small><input type="text" data-f="ncomment_en" value="${esc(n.comment_en || '')}" maxlength="200" placeholder="Comment in English"></label>
               <div class="say">${saidOf(n.name, n.comment).map(sayLine).join('<br>')}${n.photo ? '' : ' <span class="tag warn">Sin foto</span>'}</div>
             </div>
             <div class="acts">
@@ -482,9 +485,9 @@
   const cardOf = (el) => el.closest('[data-cat]');
   async function saveCard(card) {
     const id = card.dataset.cat;
-    await api('/api/admin/categories/' + id, 'PUT', { name: $('[data-f=name]', card).value, description: $('[data-f=desc]', card).value });
+    await api('/api/admin/categories/' + id, 'PUT', { name: $('[data-f=name]', card).value, description: $('[data-f=desc]', card).value, name_en: $('[data-f=name_en]', card).value, description_en: $('[data-f=desc_en]', card).value });
     for (const row of card.querySelectorAll('[data-nom]'))
-      await api('/api/admin/nominees/' + row.dataset.nom, 'PUT', { name: $('[data-f=nname]', row).value, comment: $('[data-f=ncomment]', row).value });
+      await api('/api/admin/nominees/' + row.dataset.nom, 'PUT', { name: $('[data-f=nname]', row).value, comment: $('[data-f=ncomment]', row).value, comment_en: $('[data-f=ncomment_en]', row).value });
   }
   async function reload() { await load(); renderTab(); }
   async function move(list, id, dir) {

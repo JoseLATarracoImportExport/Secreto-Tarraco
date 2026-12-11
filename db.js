@@ -2,6 +2,7 @@
 // Los votos y los cambios de fase se serializan con bloqueos de fila: un voto toma un bloqueo compartido sobre la fila "phase"
 // y cualquier cambio de fase (abrir, cerrar, revelar) lo toma exclusivo, así que un voto nunca se cuela a medias.
 import crypto from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { openSql } from './sql.js';
 
 export class HttpError extends Error {
@@ -68,6 +69,9 @@ ALTER TABLE categories ADD COLUMN IF NOT EXISTS song_hit REAL NOT NULL DEFAULT 0
 ALTER TABLE categories ADD COLUMN IF NOT EXISTS song_max INTEGER NOT NULL DEFAULT 30;
 ALTER TABLE categories ADD COLUMN IF NOT EXISTS song_vol INTEGER NOT NULL DEFAULT 100;
 ALTER TABLE nominees ADD COLUMN IF NOT EXISTS comment TEXT NOT NULL DEFAULT '';
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS name_en TEXT NOT NULL DEFAULT '';
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS description_en TEXT NOT NULL DEFAULT '';
+ALTER TABLE nominees ADD COLUMN IF NOT EXISTS comment_en TEXT NOT NULL DEFAULT '';
 DROP TRIGGER IF EXISTS nominees_max ON nominees;
 CREATE TRIGGER nominees_max BEFORE INSERT ON nominees FOR EACH ROW EXECUTE FUNCTION nominees_max_chk();
 -- En Supabase las tablas de "public" se exponen por su API REST: con RLS activado y sin políticas, nadie salvo nuestra conexión directa puede leerlas.
@@ -107,6 +111,16 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     await t.exec(SCHEMA);
   });
   const { q } = db;
+
+  // Versión en inglés (para quien elige EN en el móvil): traducciones_en.json casa el texto en español con su inglés y solo rellena lo que está vacío,
+  // así que lo que se escriba a mano en el admin nunca se pisa. Lo que no tenga traducción se ve en español.
+  try {
+    const tr = JSON.parse(readFileSync(new URL('./traducciones_en.json', import.meta.url), 'utf8'));
+    const fill = async (table, src, dst, rows) => { for (const r of rows) if (!r[dst] && r[src] && tr[r[src]]) await q(`UPDATE ${table} SET ${dst}=$1 WHERE id=$2`, [tr[r[src]], r.id]); };
+    await fill('categories', 'name', 'name_en', await q('SELECT id,name,name_en FROM categories'));
+    await fill('categories', 'description', 'description_en', await q('SELECT id,description,description_en FROM categories'));
+    await fill('nominees', 'comment', 'comment_en', await q('SELECT id,comment,comment_en FROM nominees'));
+  } catch (e) { console.warn('traducciones_en.json:', e.message); }
 
   const settingsOf = async (qq = q) => Object.fromEntries((await qq('SELECT key,value FROM settings')).map((r) => [r.key, r.value]));
   const getSetting = async (k, d = null) => (await q('SELECT value FROM settings WHERE key=$1', [k]))[0]?.value ?? d;
@@ -175,7 +189,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     if (f) { fileBytes -= f.data.length; fileCache.delete(name); }
   }
   const playable = async (qq = q) =>
-    qq(`SELECT c.id,c.name,c.description,c.played FROM categories c
+    qq(`SELECT c.id,c.name,c.description,c.name_en,c.description_en,c.played FROM categories c
         WHERE c.active=1 AND (SELECT COUNT(*) FROM nominees n WHERE n.category_id=c.id) >= 2
         ORDER BY c.position,c.id`);
   const nextUnplayed = async (S, qq = q) => {
@@ -192,7 +206,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
   async function resultOf(catId) {
     const [cs, list] = await Promise.all([
       q('SELECT nominee_id AS n, COUNT(*)::int AS c FROM votes WHERE category_id=$1 GROUP BY nominee_id', [catId]),
-      q('SELECT id,name,comment,photo,bonus,fixed FROM nominees WHERE category_id=$1 ORDER BY position,id', [catId]),
+      q('SELECT id,name,comment,comment_en,photo,bonus,fixed FROM nominees WHERE category_id=$1 ORDER BY position,id', [catId]),
     ]);
     const counts = new Map(cs.map((r) => [r.n, r.c]));
     const real = list.reduce((s, n) => s + (counts.get(n.id) || 0), 0);
@@ -201,7 +215,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     const total = list.reduce((s, n) => s + eff(n), 0);
     const nominees = list.map((n) => {
       const votes = eff(n);
-      return { id: n.id, name: n.name, comment: n.comment, photo: n.photo, votes, pct: total ? Math.round((votes / total) * 1000) / 10 : 0 };
+      return { id: n.id, name: n.name, comment: n.comment, comment_en: n.comment_en, photo: n.photo, votes, pct: total ? Math.round((votes / total) * 1000) / 10 : 0 };
     });
     const max = Math.max(0, ...nominees.map((n) => n.votes));
     // Una misma persona puesta varias veces en un premio (Bombero del Año, Putu Crack…) cuenta como un solo nominado: sus votos se suman y gana una vez, nunca «empate» consigo misma. Solo para el resultado.
@@ -245,23 +259,23 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
         state: {
           ...base, rounds: list.length,
           winners: played.map((c, i) => ({
-            category: { id: c.id, name: c.name }, total: rs[i].total, winners: rs[i].merged.filter((n) => rs[i].mergedWinners.includes(n.id)),
+            category: { id: c.id, name: c.name, name_en: c.name_en }, total: rs[i].total, winners: rs[i].merged.filter((n) => rs[i].mergedWinners.includes(n.id)),
           })),
         },
       };
     }
     const cid = num(S, 'round_cat');
-    const cat = list.find((c) => c.id === cid) ?? (await q('SELECT id,name,description FROM categories WHERE id=$1', [cid]))[0];
+    const cat = list.find((c) => c.id === cid) ?? (await q('SELECT id,name,description,name_en,description_en FROM categories WHERE id=$1', [cid]))[0];
     if (!cat) return { state: { ...base, phase: 'lobby', rounds: list.length } };
     const r = await resultOf(cid);
     const reveal = phase === 'reveal';
     const round = {
-      category: { id: cat.id, name: cat.name, description: cat.description },
+      category: { id: cat.id, name: cat.name, description: cat.description, name_en: cat.name_en, description_en: cat.description_en },
       index: list.findIndex((c) => c.id === cid) + 1, total: list.length,
       endsAt: num(S, 'round_ends'), durationMs: num(S, 'round_ms'), voted: null,
       presIdx: phase === 'present' ? num(S, 'pres_idx') : -1,
       progress: { voted: r.real, present: Math.max(present, r.real) },
-      nominees: reveal ? r.merged : r.nominees.map((n) => ({ id: n.id, name: n.name, comment: n.comment, photo: n.photo })),
+      nominees: reveal ? r.merged : r.nominees.map((n) => ({ id: n.id, name: n.name, comment: n.comment, comment_en: n.comment_en, photo: n.photo })),
     };
     if (reveal) { round.votes = r.total; round.winners = r.mergedWinners; round.repOf = r.repOf; }
     return { state: { ...base, round }, cid };
@@ -314,8 +328,8 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     const [S, cs, cats, noms, people, tot, st] = await Promise.all([
       settingsOf(),
       q('SELECT nominee_id AS n, COUNT(*)::int AS c FROM votes GROUP BY nominee_id'),
-      q('SELECT id,name,description,position,active,played,(song IS NOT NULL) AS has_song,song_name,song_hit,song_max,song_vol FROM categories ORDER BY position,id'),
-      q('SELECT id,category_id,name,comment,photo,position,bonus,fixed FROM nominees ORDER BY position,id'),
+      q('SELECT id,name,description,name_en,description_en,position,active,played,(song IS NOT NULL) AS has_song,song_name,song_hit,song_max,song_vol FROM categories ORDER BY position,id'),
+      q('SELECT id,category_id,name,comment,comment_en,photo,position,bonus,fixed FROM nominees ORDER BY position,id'),
       q('SELECT id,name,photo FROM people ORDER BY lower(name),id'),
       q('SELECT COUNT(*)::int AS c, COUNT(DISTINCT voter)::int AS v FROM votes'),
       q("SELECT (SELECT COUNT(*) FROM files WHERE name NOT LIKE 'v-%' AND name NOT LIKE 'song-%')::int AS photos, (SELECT COUNT(*) FROM backups)::int AS backups"),
@@ -508,12 +522,13 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       bump();
       return id;
     },
-    async updateCategory(id, { name, description, active }) {
+    async updateCategory(id, { name, description, active, name_en, description_en }) {
       const c = await catOr404(id);
       const n = name === undefined ? c.name : clean(name, 80);
       if (!n) throw new HttpError(400, 'El nombre es obligatorio.');
-      await q('UPDATE categories SET name=$1, description=$2, active=$3 WHERE id=$4',
-        [n, description === undefined ? c.description : clean(description, 200), active === undefined ? c.active : active ? 1 : 0, id]);
+      await q('UPDATE categories SET name=$1, description=$2, active=$3, name_en=$4, description_en=$5 WHERE id=$6',
+        [n, description === undefined ? c.description : clean(description, 200), active === undefined ? c.active : active ? 1 : 0,
+          name_en === undefined ? c.name_en : clean(name_en, 80), description_en === undefined ? c.description_en : clean(description_en, 200), id]);
       bump();
     },
     async deleteCategory(id) {
@@ -563,11 +578,11 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
         throw e;
       }
     },
-    async updateNominee(id, { name, comment }) {
+    async updateNominee(id, { name, comment, comment_en }) {
       const n = await nomOr404(id);
       name = name === undefined ? n.name : clean(name, 60);
       if (!name) throw new HttpError(400, 'El nombre es obligatorio.');
-      await q('UPDATE nominees SET name=$1, comment=$2 WHERE id=$3', [name, comment === undefined ? n.comment : clean(comment, 200), id]);
+      await q('UPDATE nominees SET name=$1, comment=$2, comment_en=$3 WHERE id=$4', [name, comment === undefined ? n.comment : clean(comment, 200), comment_en === undefined ? n.comment_en : clean(comment_en, 200), id]);
       bump();
     },
     // Separa "Adela, por barranquismo" en nombre "Adela" + comentario. No toca grupos, nombres sin coma ni los que ya tienen comentario;
