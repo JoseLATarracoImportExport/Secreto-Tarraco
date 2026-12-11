@@ -171,11 +171,11 @@
       if (kind === 'lobby') sfx('lobby');
       if (kind === 'final') { fired.add(kind); sfx('final'); confetti(220); later(() => say('Estos son los ganadores de los Tarraco Awards. Enhorabuena a todos.'), 1500); }
       else if (kind.startsWith('reveal') && S.round.winners.length && !fired.has(kind)) {
-        fired.add(kind); if (!(S.song && songMusic(S.round.category.id, S.song, performance.now()))) winnerMusic(); celebrate(2550); // el suspense dura 3 s; la música (si suena) y el flash caen a los 3,0 s
+        fired.add(kind); if (!(S.song && songMusic(S.round.category.id, S.song, performance.now()))) winnerMusic(); celebrate(1550); // el suspense dura 2 s; la música (si suena) y el flash caen a los 3,0 s
         const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
         // locución de presentador: primero la frase, una pausa y después el nombre
-        setTimeout(() => say('Y el ganador es…'), 700); // también en empate: decir «¡Empate!» antes de la animación destriparía el resultado
-        setTimeout(() => say([...(w.length > 1 ? ['¡Empate!'] : []), ...w.flatMap((n, i) => (i ? ['y', ...heard(n).slice(0, 1)] : heard(n).slice(0, 1)))], undefined, (i) => (w.length > 1 && i === 0 ? 0.5 : 0.05)) /* ganador: solo el nombre, sin comentario; 'y' seguida */, 3250);
+        setTimeout(() => say('Y el ganador es…'), 400); // también en empate: decir «¡Empate!» antes de la animación destriparía el resultado
+        setTimeout(() => say([...(w.length > 1 ? ['¡Empate!'] : []), ...w.flatMap((n, i) => (i ? ['y', ...heard(n).slice(0, 1)] : heard(n).slice(0, 1)))], undefined, (i) => (w.length > 1 && i === 0 ? 0.5 : 0.05)) /* ganador: solo el nombre, sin comentario; 'y' seguida */, 2250);
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
         sfx(n ? 'nominee' : 'category');
@@ -357,7 +357,7 @@
     mGain.gain.setTargetAtTime(introState === 'playing' || performance.now() < muteUntil ? 0 : vol * 0.8 * (speaking ? 0.3 : 1) * (performance.now() < duckUntil ? 0.15 : 1), actx.currentTime, 0.6);
   }
   setInterval(musicTick, 400);
-  // Música épica del ganador (public/sfx/ganador.mp3, ver intro/ganador.py): subida hasta el golpe a los 3,0 s, "drop" y remate a los 11 s.
+  // Música épica del ganador (public/sfx/ganador.mp3, ver intro/ganador.py): subida hasta el golpe (el principio de la subida se salta: entra a 1 s del archivo y el golpe cae a los 2,0 s), "drop" y remate.
   // Baja un poco mientras se dice el nombre, y la música de fondo se aparta mientras dura. Devuelve true si suena.
   let duckUntil = 0;
   function winnerMusic(force = false) {
@@ -365,14 +365,14 @@
     if (actx.state === 'suspended') actx.resume().catch(() => {});
     const s = actx.createBufferSource(), g = actx.createGain(), t = actx.currentTime;
     s.buffer = bufs.ganador; s.connect(g); g.connect(actx.destination);
-    g.gain.setValueAtTime(0.9, t); g.gain.setValueAtTime(0.9, t + 3.15); g.gain.linearRampToValueAtTime(0.55, t + 3.35);
-    g.gain.setValueAtTime(0.55, t + 6.2); g.gain.linearRampToValueAtTime(0.9, t + 7.2);
-    s.start(t); duckUntil = performance.now() + 15500;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9, t + 0.12); g.gain.setValueAtTime(0.9, t + 2.15); g.gain.linearRampToValueAtTime(0.55, t + 2.35);
+    g.gain.setValueAtTime(0.55, t + 5.2); g.gain.linearRampToValueAtTime(0.9, t + 6.2);
+    s.start(t, 1); duckUntil = performance.now() + 14500;
     return true;
   }
   // Canción del premio (la sube el admin; suena para quien gane). Secuencia limpia, a contar desde que empieza la revelación:
-  //   0–3 s  la subida de tensión de la música épica (public/sfx/ganador.mp3), debajo de «Y el ganador es…»
-  //   3,0 s  el golpe: la subida se corta justo ahí (queda solo el impacto) y entra la canción EN su segundo de «golpe», con el flash y el nombre
+  //   0–2 s  la subida de tensión de la música épica (public/sfx/ganador.mp3), debajo de «Y el ganador es…»
+  //   2,0 s  el golpe: la subida se corta justo ahí (queda solo el impacto) y entra la canción EN su segundo de «golpe», con el flash y el nombre
   // Después baja a la mitad mientras se dice el nombre, se apaga sola a los «Dura» segundos y se corta con suavidad al pasar de pantalla.
   const songBufs = new Map(), songLoading = new Map();
   let songNode = null, songTok = 0, riserNode = null, muteUntil = 0;
@@ -392,20 +392,20 @@
     if (!actx || !bufs.ganador || introState === 'playing' || !sfxOn()) return false;
     const tok = ++songTok, now0 = actx.currentTime;
     if (actx.state === 'suspended') actx.resume().catch(() => {});
-    const th0 = now0 + 3; // el golpe, a los 3,0 s de la revelación
+    const th0 = now0 + 2; // el golpe, a los 2,0 s de la revelación (la subida se oye desde el segundo 1 del archivo)
     // 1) subida de tensión: el principio de la música épica; se corta tras el impacto para dejar sitio a la canción
     const rs = actx.createBufferSource(), rg = actx.createGain();
     rs.buffer = bufs.ganador; rs.connect(rg); rg.connect(actx.destination);
-    rg.gain.setValueAtTime(0.9, now0); rg.gain.setValueAtTime(0.9, th0 - 0.12); rg.gain.linearRampToValueAtTime(0, th0 - 0.01); // corte limpio justo antes del golpe: no suena el impacto ni la parte de victoria
-    rs.start(now0); rs.stop(th0); riserNode = { s: rs, g: rg };
-    muteUntil = performance.now() + 4200; // con canción no suena la música de fondo: solo la subida y la canción
+    rg.gain.setValueAtTime(0, now0); rg.gain.linearRampToValueAtTime(0.9, now0 + 0.12); rg.gain.setValueAtTime(0.9, th0 - 0.12); rg.gain.linearRampToValueAtTime(0, th0 - 0.01); // corte limpio justo antes del golpe: no suena el impacto ni la parte de victoria
+    rs.start(now0, 1); rs.stop(th0); riserNode = { s: rs, g: rg };
+    muteUntil = performance.now() + 3200; // con canción no suena la música de fondo: solo la subida y la canción
     // 2) la canción, que entra en su «golpe» justo cuando cae el de la subida
     loadSong(id).then((buf) => {
       if (tok !== songTok) return;
       if (!buf) { // la canción no ha llegado: sigue la música épica de siempre a partir del corte de la subida
         const at = Math.max(actx.currentTime, th0), fs = actx.createBufferSource(), fg = actx.createGain();
         fs.buffer = bufs.ganador; fs.connect(fg); fg.connect(actx.destination);
-        fg.gain.setValueAtTime(0, at); fg.gain.linearRampToValueAtTime(0.8, at + 0.05); fs.start(at, at - now0);
+        fg.gain.setValueAtTime(0, at); fg.gain.linearRampToValueAtTime(0.8, at + 0.05); fs.start(at, at - now0 + 1);
         songNode = { s: fs, g: fg }; muteUntil = 0; duckUntil = performance.now() + 12000; return;
       }
       const lead = Math.min(cfg.hit, 0.1); // entra una décima antes del golpe para no cortar el ataque

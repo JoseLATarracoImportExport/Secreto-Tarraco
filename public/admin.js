@@ -375,7 +375,7 @@
       else toast(ok.length + ' canciones subidas. Ajusta el «golpe» de cada una y pulsa Probar.', true);
     });
   });
-  // Prueba con la MISMA secuencia que /pantalla: 3 s de subida de tensión, corte, y la canción entra en su golpe (para ajustar el segundo a oído)
+  // Prueba con la MISMA secuencia que /pantalla: 2 s de subida de tensión, corte, y la canción entra en su golpe (para ajustar el segundo a oído)
   const pBufs = new Map();
   const stopSongTry = () => {
     clearTimeout(songStop);
@@ -391,14 +391,14 @@
     await ctx.resume();
     const [riser, buf] = await Promise.all([pBuf(ctx, 'riser', '/sfx/ganador.mp3'), pBuf(ctx, 'song' + cid, `/api/admin/categories/${cid}/song`)]);
     if (!songAudio || songAudio.ctx !== ctx) return;
-    const now = ctx.currentTime + 0.15, th = now + 3, lead = Math.min(hit, 0.1), v = vol * 0.9;
+    const now = ctx.currentTime + 0.15, th = now + 2, lead = Math.min(hit, 0.1), v = vol * 0.9;
     const rs = ctx.createBufferSource(), rg = ctx.createGain(); rs.buffer = riser; rs.connect(rg); rg.connect(ctx.destination);
-    rg.gain.setValueAtTime(0.9, now); rg.gain.setValueAtTime(0.9, th - 0.12); rg.gain.linearRampToValueAtTime(0, th - 0.01); rs.start(now); rs.stop(th);
+    rg.gain.setValueAtTime(0, now); rg.gain.linearRampToValueAtTime(0.9, now + 0.12); rg.gain.setValueAtTime(0.9, th - 0.12); rg.gain.linearRampToValueAtTime(0, th - 0.01); rs.start(now, 1); rs.stop(th);
     const pos = hit - lead, T = th - lead, dur = Math.min(max > 0 ? max : 1e9, buf.duration - pos, 15), fade = Math.min(2.5, dur / 3);
     const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; s.connect(g); g.connect(ctx.destination);
     g.gain.setValueAtTime(0, T); g.gain.linearRampToValueAtTime(v, T + 0.08); g.gain.setValueAtTime(v, T + dur - fade); g.gain.linearRampToValueAtTime(0, T + dur - 0.05);
     s.start(T, pos); s.stop(T + dur);
-    songStop = setTimeout(stopSongTry, (3.3 + dur) * 1000);
+    songStop = setTimeout(stopSongTry, (2.3 + dur) * 1000);
   }
   const photoInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
   document.body.appendChild(photoInput); // fuera de la pestaña, que se redibuja sola
@@ -682,7 +682,7 @@
           break;
         }
         case 'songrm': if (!confirm('¿Quitar la canción de este premio?')) return; stopSongTry(); await api(`/api/admin/categories/${cid}/song`, 'DELETE'); await reload(); break;
-        case 'songtry': { // misma secuencia que la pantalla: 3 s de tensión y la canción entra en su golpe (máx. 15 s de canción)
+        case 'songtry': { // misma secuencia que la pantalla: 2 s de tensión y la canción entra en su golpe (máx. 15 s de canción)
           const was = el.textContent.startsWith('⏹'); stopSongTry();
           if (was) break;
           const hit = Number($('[data-sf=hit]', card).value) || 0, max = Number($('[data-sf=max]', card).value) || 0, vol = (Number($('[data-sf=vol]', card).value) || 100) / 100;

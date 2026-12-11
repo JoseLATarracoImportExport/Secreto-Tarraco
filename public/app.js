@@ -361,8 +361,8 @@
   }
 
   function celebrateWin() { // todo cae tras los 3 s de suspense (ver .sus en fan.css)
-    setTimeout(() => vib([60, 40, 60, 40, 140]), 3000);
-    setTimeout(() => { const fl = document.createElement('div'); fl.className = 'flash'; document.body.appendChild(fl); setTimeout(() => fl.remove(), 1200); confetti(130); }, 3000);
+    setTimeout(() => vib([60, 40, 60, 40, 140]), 2000);
+    setTimeout(() => { const fl = document.createElement('div'); fl.className = 'flash'; document.body.appendChild(fl); setTimeout(() => fl.remove(), 1200); confetti(130); }, 2000);
     setTimeout(() => confetti(100), 4500);
     setTimeout(() => confetti(70), 5700);
   }
