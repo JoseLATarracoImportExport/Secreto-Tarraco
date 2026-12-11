@@ -352,7 +352,7 @@
     if (!mSrc) return;
     if (actx.state === 'suspended') actx.resume().catch(() => {});
     const speaking = audio && !audio.paused && !audio.ended;
-    mGain.gain.setTargetAtTime(introState === 'playing' ? 0 : vol * 0.8 * (speaking ? 0.3 : 1) * (performance.now() < duckUntil ? 0.15 : 1), actx.currentTime, 0.6);
+    mGain.gain.setTargetAtTime(introState === 'playing' || performance.now() < muteUntil ? 0 : vol * 0.8 * (speaking ? 0.3 : 1) * (performance.now() < duckUntil ? 0.15 : 1), actx.currentTime, 0.6);
   }
   setInterval(musicTick, 400);
   // Música épica del ganador (public/sfx/ganador.mp3, ver intro/ganador.py): subida hasta el golpe a los 3,0 s, "drop" y remate a los 11 s.
@@ -373,7 +373,7 @@
   //   3,0 s  el golpe: la subida se corta justo ahí (queda solo el impacto) y entra la canción EN su segundo de «golpe», con el flash y el nombre
   // Después baja a la mitad mientras se dice el nombre, se apaga sola a los «Dura» segundos y se corta con suavidad al pasar de pantalla.
   const songBufs = new Map(), songLoading = new Map();
-  let songNode = null, songTok = 0, riserNode = null;
+  let songNode = null, songTok = 0, riserNode = null, muteUntil = 0;
   function loadSong(id) {
     if (songBufs.has(id)) return Promise.resolve(songBufs.get(id));
     if (!actx) return Promise.resolve(null);
@@ -394,17 +394,17 @@
     // 1) subida de tensión: el principio de la música épica; se corta tras el impacto para dejar sitio a la canción
     const rs = actx.createBufferSource(), rg = actx.createGain();
     rs.buffer = bufs.ganador; rs.connect(rg); rg.connect(actx.destination);
-    rg.gain.setValueAtTime(0.9, now0); rg.gain.setValueAtTime(0.9, th0 + 0.05); rg.gain.linearRampToValueAtTime(0, th0 + 0.4);
-    rs.start(now0); rs.stop(th0 + 0.45); riserNode = { s: rs, g: rg };
-    duckUntil = performance.now() + 4000;
+    rg.gain.setValueAtTime(0.9, now0); rg.gain.setValueAtTime(0.9, th0 - 0.12); rg.gain.linearRampToValueAtTime(0, th0 - 0.01); // corte limpio justo antes del golpe: no suena el impacto ni la parte de victoria
+    rs.start(now0); rs.stop(th0); riserNode = { s: rs, g: rg };
+    muteUntil = performance.now() + 4200; // con canción no suena la música de fondo: solo la subida y la canción
     // 2) la canción, que entra en su «golpe» justo cuando cae el de la subida
     loadSong(id).then((buf) => {
       if (tok !== songTok) return;
       if (!buf) { // la canción no ha llegado: sigue la música épica de siempre a partir del corte de la subida
-        const at = Math.max(actx.currentTime, th0 + 0.4), fs = actx.createBufferSource(), fg = actx.createGain();
+        const at = Math.max(actx.currentTime, th0), fs = actx.createBufferSource(), fg = actx.createGain();
         fs.buffer = bufs.ganador; fs.connect(fg); fg.connect(actx.destination);
         fg.gain.setValueAtTime(0, at); fg.gain.linearRampToValueAtTime(0.8, at + 0.05); fs.start(at, at - now0);
-        songNode = { s: fs, g: fg }; return;
+        songNode = { s: fs, g: fg }; muteUntil = 0; duckUntil = performance.now() + 12000; return;
       }
       const lead = Math.min(cfg.hit, 0.1); // entra una décima antes del golpe para no cortar el ataque
       let T = th0 - lead, pos = cfg.hit - lead;
@@ -418,7 +418,7 @@
       g.gain.setValueAtTime(v, th + 0.6); g.gain.linearRampToValueAtTime(v * 0.5, th + 1); g.gain.setValueAtTime(v * 0.5, th + 3.6); g.gain.linearRampToValueAtTime(v, th + 4.8);
       g.gain.setValueAtTime(v, T + dur - fade); g.gain.linearRampToValueAtTime(0, T + dur - 0.05);
       s.start(T, pos); s.stop(T + dur);
-      songNode = { s, g }; duckUntil = performance.now() + (T - now + dur) * 1000 + 1200;
+      songNode = { s, g }; muteUntil = performance.now() + (T - now + dur) * 1000 + 1200;
     });
     return true;
   }
@@ -428,7 +428,7 @@
       if (!node) continue;
       try { node.g.gain.cancelScheduledValues(actx.currentTime); node.g.gain.setTargetAtTime(0, actx.currentTime, 0.15); node.s.stop(actx.currentTime + 0.9); } catch {}
     }
-    if (riserNode || songNode) duckUntil = performance.now() + 800;
+    muteUntil = 0; // vuelve la música de fondo
     riserNode = songNode = null;
   }
   const limited = (ms) => { let t = 0; return (fn) => { const n = performance.now(); if (n - t >= ms) { t = n; fn(); } }; };
