@@ -253,7 +253,7 @@
     ${legacy ? '<div class="note"><b>Algunos nominados llevan el comentario dentro del nombre</b> (“Adela, por barranquismo…”). <button class="btn sm go" data-a="splitcom">Separar en nombre y comentario</button> <span class="muted">Lo que dice el locutor no cambia, así que sus audios siguen valiendo.</span></div>' : ''}
     <div class="toolbar"><div class="url"><input type="text" aria-label="Nombre de la nueva categoría" id="newcat" placeholder="Nombre del nuevo premio (p. ej. El/La más…)" maxlength="80">
       <button class="btn go" data-a="addcat">+ Añadir premio</button></div>
-      <div class="btns"><button class="btn sm" data-a="openall">Abrir todos</button><button class="btn sm" data-a="closeall">Cerrar todos</button></div></div>
+      <div class="btns"><button class="btn sm go" data-a="songsbulk" title="Archivos con el nombre 01-Gasolina.mp3: el número es el del premio y la canción suena cuando gana su ganador fijo">🎵 Subir canciones…</button><button class="btn sm" data-a="openall">Abrir todos</button><button class="btn sm" data-a="closeall">Cerrar todos</button></div></div>
     ${D.categories.map((c, i) => `
       <details class="card cadm cat ${c.active ? '' : 'inactive'}" data-cat="${c.id}" ${openCats.has(c.id) ? 'open' : ''}>
         <summary><span class="no">${String(i + 1).padStart(2, '0')}</span><span class="nm">${esc(c.name)}</span><span class="tags">${catTags(c)}</span></summary>
@@ -276,6 +276,12 @@
               <label class="fl sm">Nombre<input type="text" data-f="nname" value="${esc(n.name)}" maxlength="60"></label>
               <label class="fl sm">Comentario <small>(opcional)</small><input type="text" data-f="ncomment" value="${esc(n.comment || '')}" maxlength="200" placeholder="p. ej. por barranquismo sin cuerda"></label>
               <div class="say">${saidOf(n.name, n.comment).map(sayLine).join('<br>')}${n.photo ? '' : ' <span class="tag warn">Sin foto</span>'}</div>
+              <div class="song">${n.hasSong ? `<span class="tag">🎵 ${esc(n.songName || 'Canción subida')}</span>
+                <label class="fl sm" title="Segundo de la canción donde quieres que «explote» (el estribillo o el golpe). Se hace coincidir con el momento en que sale el ganador en pantalla.">Golpe en el seg.<input type="number" data-sf="hit" min="0" max="1200" step="0.1" value="${n.songHit}"></label>
+                <label class="fl sm" title="Segundos que suena en total desde que empieza (0 = hasta el final). Al acabar baja el volumen sola.">Dura (s)<input type="number" data-sf="max" min="0" max="300" step="1" value="${n.songMax}"></label>
+                <label class="fl sm">Volumen %<input type="number" data-sf="vol" min="10" max="100" step="5" value="${n.songVol}"></label>
+                <button class="btn sm go" data-a="songsave">Guardar</button><button class="btn sm" data-a="songtry">▶ Probar</button><button class="btn sm" data-a="songpick">Cambiar</button><button class="btn sm danger" data-a="songrm">Quitar</button>`
+                : '<button class="btn sm" data-a="songpick">🎵 Subir canción si gana (mp3)</button>'}</div>
             </div>
             <div class="acts">
               <button class="btn sm" data-a="nomup" ${j === 0 ? 'disabled' : ''} aria-label="Subir nominado">↑</button>
@@ -330,6 +336,45 @@
       <p class="muted">Cada archivo se llama como la persona (Susana.jpg, Jordi Roca.png…). Puedes elegir muchos a la vez; se emparejan solos por el nombre.</p>
       <div id="photoprog">${photoProg()}</div></div>`;
   }
+  // Canción del ganador: se sube por nominado y suena en /pantalla cuando ese nominado gana (ver README)
+  let songFor = 0, songAudio = null, songStop = 0;
+  const songInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'audio/mpeg,.mp3', hidden: true });
+  document.body.appendChild(songInput);
+  songInput.addEventListener('change', () => {
+    const f = songInput.files[0], id = songFor; songInput.value = '';
+    if (!f || !id) return;
+    act(async () => {
+      if (f.size > 14 * 1024 * 1024) throw new Error('La canción pesa demasiado (máx. 14 MB): recórtala o bájale la calidad.');
+      toast('Subiendo la canción…', true);
+      await api(`/api/admin/nominees/${id}/song`, 'POST', undefined, f);
+      await reload();
+    }, 'Canción subida: ajusta el «golpe» y pulsa Probar');
+  });
+  // Subida en bloque: «01-Gasolina.mp3» = canción «Gasolina» para el premio nº 1 (el orden de la gala), que suena cuando gana su ganador fijo
+  const songsInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'audio/mpeg,.mp3', multiple: true, hidden: true });
+  document.body.appendChild(songsInput);
+  songsInput.addEventListener('change', () => {
+    const files = [...songsInput.files].sort((a, b) => parseInt(a.name, 10) - parseInt(b.name, 10)); songsInput.value = '';
+    if (!files.length) return;
+    act(async () => {
+      const orden = D.categories.filter((c) => c.active && c.nominees.length >= 2), ok = [], bad = [];
+      for (const f of files) {
+        const m = /^\s*(\d+)\s*[-_.\s]+\s*(.+?)\.mp3$/i.exec(f.name);
+        const c = m && orden[Number(m[1]) - 1];
+        if (!m) { bad.push(f.name + ': el nombre debe ser «01-Cancion.mp3»'); continue; }
+        if (!c) { bad.push(f.name + ': no existe el premio nº ' + Number(m[1])); continue; }
+        const w = c.nominees.find((n) => n.fixed);
+        if (!w) { bad.push(f.name + ': «' + c.name + '» no tiene ganador fijo (márcalo o sube la canción en su nominado)'); continue; }
+        if (f.size > 14 * 1024 * 1024) { bad.push(f.name + ': pesa más de 14 MB'); continue; }
+        toast(`Subiendo ${ok.length + bad.length + 1} de ${files.length}…`, true);
+        try { await api(`/api/admin/nominees/${w.id}/song?name=${encodeURIComponent(m[2].trim())}`, 'POST', undefined, f); ok.push(`${m[1]} → ${w.name} (${c.name})`); } catch (e) { bad.push(f.name + ': ' + e.message); }
+      }
+      await reload();
+      if (bad.length) alert('No se han subido:\n\n' + bad.join('\n') + (ok.length ? '\n\nSí se han subido ' + ok.length + '.' : ''));
+      else toast(ok.length + ' canciones subidas. Ajusta el «golpe» de cada una y pulsa Probar.', true);
+    });
+  });
+  const stopSongTry = () => { clearTimeout(songStop); if (songAudio) { songAudio.pause(); songAudio = null; } document.querySelectorAll('[data-a=songtry]').forEach((b) => { b.textContent = '▶ Probar'; }); };
   const photoInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
   document.body.appendChild(photoInput); // fuera de la pestaña, que se redibuja sola
   photoInput.addEventListener('change', () => {
@@ -601,6 +646,24 @@
           await saveCard(card);
           await api('/api/admin/nominees/' + nid, 'DELETE');
           await reload();
+          break;
+        }
+        case 'songsbulk': songsInput.value = ''; songsInput.click(); break;
+        case 'songpick': songFor = nid; songInput.value = ''; songInput.click(); break;
+        case 'songsave': {
+          const v = (k) => Number($(`[data-sf=${k}]`, row).value);
+          await api(`/api/admin/nominees/${nid}/song/config`, 'POST', { hit: v('hit'), max: v('max'), vol: v('vol') });
+          await reload(); toast('Ajustes de la canción guardados', true);
+          break;
+        }
+        case 'songrm': if (!confirm('¿Quitar la canción de este nominado?')) return; stopSongTry(); await api(`/api/admin/nominees/${nid}/song`, 'DELETE'); await reload(); break;
+        case 'songtry': { // oye cómo cae: empieza 3 s antes del golpe (como en la pantalla) y para a los 12 s
+          const was = el.textContent.startsWith('⏹'); stopSongTry();
+          if (was) break;
+          const hit = Number($('[data-sf=hit]', row).value) || 0, vol = (Number($('[data-sf=vol]', row).value) || 100) / 100;
+          songAudio = new Audio(`/api/admin/nominees/${nid}/song`); songAudio.volume = vol * 0.9;
+          songAudio.addEventListener('loadedmetadata', () => { songAudio.currentTime = Math.max(0, hit - 3); songAudio.play().catch(() => toast('El navegador no deja reproducir: pulsa otra vez')); });
+          el.textContent = '⏹ Parar'; songStop = setTimeout(stopSongTry, 12000);
           break;
         }
         case 'photo': await saveCard(card); pendingPerson = null; pendingNominee = nid; $('#file').value = ''; $('#file').click(); break;

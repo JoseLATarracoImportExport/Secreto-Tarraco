@@ -141,6 +141,9 @@ details.cat .noms{padding-bottom:16px;margin-top:0}
 .nrow{display:grid;grid-template-columns:56px 1fr;gap:10px;align-items:center;padding:8px;border:1px solid var(--rule);background:var(--paper)}
 .nrow .acts{grid-column:1/-1}
 .nrow.add{grid-template-columns:1fr auto}
+.nf .song{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.nf .song .fl{margin:0;width:auto}
+.nf .song input[type=number]{width:84px}
 .nrow .th{width:56px;height:56px;overflow:hidden;position:relative;padding:0;background:#fff;border:1px solid var(--rule)}
 .nrow .th .ini{font-size:1.4rem}
 .nrow .th::after{content:"Foto";position:absolute;left:0;right:0;bottom:0;background:var(--teal-dark);color:#fff;font-size:.7rem;line-height:1.4;text-align:center}

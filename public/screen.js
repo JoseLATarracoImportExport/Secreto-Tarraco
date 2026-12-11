@@ -28,6 +28,7 @@
       checkTest();
       checkIntro();
       soundHint();
+      preloadSongs();
       if (S.phase === 'lobby' && lastPresent !== null && S.present > lastPresent) joinSfx();
       lastPresent = S.present;
       ok = true;
@@ -163,11 +164,12 @@
     app.innerHTML = html;
     if (kind !== lastKind) {
       lastKind = kind;
+      if (!kind.startsWith('reveal')) stopSong();
       app.firstElementChild.classList.add('enter');
       if (kind === 'lobby') sfx('lobby');
       if (kind === 'final') { fired.add(kind); sfx('final'); confetti(220); later(() => say('Estos son los ganadores de los Tarraco Awards. Enhorabuena a todos.'), 1500); }
       else if (kind.startsWith('reveal') && S.round.winners.length && !fired.has(kind)) {
-        fired.add(kind); winnerMusic(); celebrate(2550); // el suspense dura 3 s; la música (si suena) y el flash caen a los 3,0 s
+        fired.add(kind); const ws = winnerSong(S.round.winners); if (!(ws && songMusic(ws[0], ws[1], performance.now()))) winnerMusic(); celebrate(2550); // el suspense dura 3 s; la música (si suena) y el flash caen a los 3,0 s
         const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
         // locución de presentador: primero la frase, una pausa y después el nombre
         setTimeout(() => say('Y el ganador es…'), 700); // también en empate: decir «¡Empate!» antes de la animación destriparía el resultado
@@ -365,6 +367,53 @@
     g.gain.setValueAtTime(0.55, t + 6.2); g.gain.linearRampToValueAtTime(0.9, t + 7.2);
     s.start(t); duckUntil = performance.now() + 15500;
     return true;
+  }
+  // Canción del ganador (el admin la sube por nominado): sustituye a la música épica. El «golpe» de la canción cae a los 3,0 s de la revelación,
+  // justo con el flash y el nombre; si el golpe está antes de los 3 s la canción empieza más tarde, y si está después empieza ya por la mitad (con la voz de «Y el ganador es…» encima).
+  // Baja a la mitad mientras se dice el nombre, se apaga sola a los «Dura» segundos y se corta con suavidad al pasar a otra pantalla.
+  const songBufs = new Map(), songLoading = new Map();
+  let songNode = null, songTok = 0;
+  function loadSong(id) {
+    if (songBufs.has(id)) return Promise.resolve(songBufs.get(id));
+    if (!actx) return Promise.resolve(null);
+    if (!songLoading.has(id)) songLoading.set(id, fetch('/api/song?n=' + id, { cache: 'no-store' }).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+      .then((ab) => actx.decodeAudioData(ab)).then((b) => { songBufs.set(id, b); songLoading.delete(id); return b; }).catch(() => { songLoading.delete(id); return null; }));
+    return songLoading.get(id);
+  }
+  function preloadSongs() { // con la votación cerrada el servidor las ofrece: se bajan ya para que suenen sin retraso
+    const m = (S && S.songs) || {};
+    for (const id of [...songBufs.keys()]) if (!m[id]) songBufs.delete(id); // un audio descomprimido pesa decenas de MB: solo las del premio en curso
+    for (const id of Object.keys(m)) loadSong(Number(id));
+  }
+  const winnerSong = (ids) => { const m = (S && S.songs) || {}, id = ids.find((i) => m[i]); return id ? [id, m[id]] : null; };
+  function songMusic(id, cfg, t0) { // devuelve true si va a sonar la canción (si no, suena la música épica de siempre)
+    if (!actx || introState === 'playing' || !sfxOn()) return false;
+    const tok = ++songTok;
+    loadSong(id).then((buf) => {
+      if (tok !== songTok) return;
+      if (!buf) return void winnerMusic();
+      if (actx.state === 'suspended') actx.resume().catch(() => {});
+      const e = (performance.now() - t0) / 1000; // segundos desde que empezó la revelación (si la canción tardó en bajar, se alcanza el golpe igualmente)
+      let pos = cfg.hit + e - 3, delay = 0;
+      if (pos < 0) { delay = -pos; pos = 0; }
+      if (pos >= buf.duration - 1) return;
+      const dur = Math.min(cfg.max > 0 ? cfg.max : 1e9, buf.duration - pos), now = actx.currentTime, T = now + delay, th = now + Math.max(0, 3 - e), v = Math.max(0.1, Math.min(1, cfg.vol / 100)) * 0.9, fade = Math.min(2.5, dur / 3);
+      const s = actx.createBufferSource(), g = actx.createGain();
+      s.buffer = buf; s.connect(g); g.connect(actx.destination);
+      g.gain.setValueAtTime(0, T); g.gain.linearRampToValueAtTime(v, T + 0.25);
+      g.gain.setValueAtTime(v, th + 0.6); g.gain.linearRampToValueAtTime(v * 0.5, th + 1); g.gain.setValueAtTime(v * 0.5, th + 3.6); g.gain.linearRampToValueAtTime(v, th + 4.8);
+      g.gain.setValueAtTime(v, T + dur - fade); g.gain.linearRampToValueAtTime(0, T + dur - 0.05);
+      s.start(T, pos); s.stop(T + dur);
+      songNode = { s, g }; duckUntil = performance.now() + (delay + dur) * 1000 + 1200;
+    });
+    return true;
+  }
+  function stopSong() {
+    songTok++;
+    if (!songNode) return;
+    const { s, g } = songNode; songNode = null;
+    try { g.gain.cancelScheduledValues(actx.currentTime); g.gain.setTargetAtTime(0, actx.currentTime, 0.15); s.stop(actx.currentTime + 0.9); } catch {}
+    duckUntil = performance.now() + 800;
   }
   const limited = (ms) => { let t = 0; return (fn) => { const n = performance.now(); if (n - t >= ms) { t = n; fn(); } }; };
   const joinLimit = limited(350), voteLimit = limited(220);

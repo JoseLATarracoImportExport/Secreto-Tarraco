@@ -60,6 +60,12 @@ END $f$ LANGUAGE plpgsql;
 -- Ajuste manual de votos por nominado (puede ser negativo): el resultado muestra votos reales + ajuste
 ALTER TABLE nominees ADD COLUMN IF NOT EXISTS bonus INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE nominees ADD COLUMN IF NOT EXISTS fixed INTEGER NOT NULL DEFAULT 0;
+-- Canción del ganador: fichero (tabla files), segundo de la canción donde cae el «golpe», segundos que suena (0 = entera) y volumen %
+ALTER TABLE nominees ADD COLUMN IF NOT EXISTS song TEXT;
+ALTER TABLE nominees ADD COLUMN IF NOT EXISTS song_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE nominees ADD COLUMN IF NOT EXISTS song_hit REAL NOT NULL DEFAULT 0;
+ALTER TABLE nominees ADD COLUMN IF NOT EXISTS song_max INTEGER NOT NULL DEFAULT 30;
+ALTER TABLE nominees ADD COLUMN IF NOT EXISTS song_vol INTEGER NOT NULL DEFAULT 100;
 ALTER TABLE nominees ADD COLUMN IF NOT EXISTS comment TEXT NOT NULL DEFAULT '';
 DROP TRIGGER IF EXISTS nominees_max ON nominees;
 CREATE TRIGGER nominees_max BEFORE INSERT ON nominees FOR EACH ROW EXECUTE FUNCTION nominees_max_chk();
@@ -134,6 +140,12 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     const name = `${prefix}-${crypto.randomBytes(5).toString('hex')}.${ext}`;
     await q('INSERT INTO files(name,mime,data) VALUES($1,$2,$3)', [name, MIME[ext], buf]);
     return name;
+  }
+  async function rmSong(name, qq = q) { // borra el fichero de una canción de ganador
+    if (!name) return;
+    await qq('DELETE FROM files WHERE name=$1', [name]);
+    const f = fileCache.get(name);
+    if (f) { fileBytes -= f.data.length; fileCache.delete(name); }
   }
   async function rmPhoto(p, qq = q) { // borra el fichero solo si ya no lo usa ningún nominado ni persona
     if (!p || !/^\/uploads\/[\w.-]+$/.test(p)) return;
@@ -299,17 +311,17 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       settingsOf(),
       q('SELECT nominee_id AS n, COUNT(*)::int AS c FROM votes GROUP BY nominee_id'),
       q('SELECT id,name,description,position,active,played FROM categories ORDER BY position,id'),
-      q('SELECT id,category_id,name,comment,photo,position,bonus,fixed FROM nominees ORDER BY position,id'),
+      q('SELECT id,category_id,name,comment,photo,position,bonus,fixed,(song IS NOT NULL) AS has_song,song_name,song_hit,song_max,song_vol FROM nominees ORDER BY position,id'),
       q('SELECT id,name,photo FROM people ORDER BY lower(name),id'),
       q('SELECT COUNT(*)::int AS c, COUNT(DISTINCT voter)::int AS v FROM votes'),
-      q("SELECT (SELECT COUNT(*) FROM files WHERE name NOT LIKE 'v-%')::int AS photos, (SELECT COUNT(*) FROM backups)::int AS backups"),
+      q("SELECT (SELECT COUNT(*) FROM files WHERE name NOT LIKE 'v-%' AND name NOT LIKE 'song-%')::int AS photos, (SELECT COUNT(*) FROM backups)::int AS backups"),
     ]);
     const counts = new Map(cs.map((r) => [r.n, r.c]));
     const categories = cats.map((c) => {
       // votes = lo que se muestra (reales + ajuste); real = votos de verdad; bonus = ajuste del admin
       const mine = noms.filter((n) => n.category_id === c.id);
       const effs = fixedBoost(mine, (n) => Math.max(0, (counts.get(n.id) || 0) + n.bonus));
-      const nominees = mine.map((n) => ({ ...n, fixed: !!n.fixed, real: counts.get(n.id) || 0, votes: effs.get(n.id) }));
+      const nominees = mine.map((n) => ({ ...n, fixed: !!n.fixed, hasSong: !!n.has_song, songName: n.song_name, songHit: n.song_hit, songMax: n.song_max, songVol: n.song_vol, real: counts.get(n.id) || 0, votes: effs.get(n.id) }));
       return { ...c, active: !!c.active, played: !!c.played, nominees, total: nominees.reduce((s, n) => s + n.votes, 0), real: nominees.reduce((s, n) => s + n.real, 0) };
     });
     return {
@@ -502,6 +514,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     async deleteCategory(id) {
       await catOr404(id);
       const photos = (await q('SELECT photo FROM nominees WHERE category_id=$1', [id])).map((r) => r.photo);
+      const songs = (await q('SELECT song FROM nominees WHERE category_id=$1 AND song IS NOT NULL', [id])).map((r) => r.song);
       await safeBackup('antes-borrar-categoria');
       await db.tx(async (t) => {
         await t.q("SELECT 1 FROM settings WHERE key='phase' FOR UPDATE");
@@ -513,6 +526,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
           if (!['final', 'off', 'lobby'].includes(S.phase)) await setSetting('phase', 'lobby', t.q);
         }
         for (const p of photos) await rmPhoto(p, t.q);
+        for (const s of songs) await rmSong(s, t.q);
       });
       bump();
     },
@@ -595,6 +609,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
         throw new HttpError(409, 'Esa votación está en marcha: no se puede dejar con menos de 2 nominados. Párala antes.', 'round_active');
       await q('DELETE FROM nominees WHERE id=$1', [id]);
       await rmPhoto(n.photo);
+      await rmSong(n.song);
       bump();
     },
     async reorderNominees(categoryId, ids) {
@@ -632,6 +647,38 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       return r.count;
     },
     // Ajuste manual de votos (para cambiar el resultado desde el panel). El ajuste se suma a los votos reales y se ve en vivo, también ya revelado.
+    async putSong(nomineeId, buf, title = '') { // sube (o cambia) la canción de un nominado
+      const n = await nomOr404(nomineeId);
+      const name = `song-${nomineeId}-${crypto.randomBytes(4).toString('hex')}.mp3`;
+      await q('INSERT INTO files(name,mime,data) VALUES($1,$2,$3)', [name, MIME.mp3, buf]);
+      await q('UPDATE nominees SET song=$1, song_name=$2 WHERE id=$3', [name, String(title).slice(0, 80), nomineeId]);
+      await rmSong(n.song);
+      bump();
+    },
+    async setSongCfg(nomineeId, b) {
+      const n = await nomOr404(nomineeId);
+      if (!n.song) throw new HttpError(409, 'Este nominado no tiene canción.');
+      const hit = Number(b.hit), max = Math.round(Number(b.max)), vol = Math.round(Number(b.vol));
+      if (!(hit >= 0 && hit <= 1200) || !(max >= 0 && max <= 300) || !(vol >= 10 && vol <= 100)) throw new HttpError(400, 'Ajustes de la canción no válidos.');
+      await q('UPDATE nominees SET song_hit=$1, song_max=$2, song_vol=$3 WHERE id=$4', [hit, max, vol, nomineeId]);
+      bump();
+    },
+    async removeSong(nomineeId) {
+      const n = await nomOr404(nomineeId);
+      await q("UPDATE nominees SET song=NULL, song_name='' WHERE id=$1", [nomineeId]);
+      await rmSong(n.song);
+      bump();
+    },
+    async getSong(nomineeId, publicOnly) { // publicOnly: solo con la votación cerrada o revelada y del premio en curso (nada que delate un ganador mientras se vota)
+      const n = (await q('SELECT category_id,song FROM nominees WHERE id=$1', [nomineeId]))[0];
+      if (!n || !n.song) return null;
+      if (publicOnly) { const S = await settingsOf(); if (!['locked', 'reveal'].includes(S.phase) || num(S, 'round_cat') !== n.category_id) return null; }
+      return getFile(n.song);
+    },
+    async songsOf(categoryId) { // canciones de los nominados de un premio: {idNominado: {hit,max,vol}}
+      const rows = await q('SELECT id,song_hit,song_max,song_vol FROM nominees WHERE category_id=$1 AND song IS NOT NULL', [categoryId]);
+      return Object.fromEntries(rows.map((r) => [r.id, { hit: r.song_hit, max: r.song_max, vol: r.song_vol }]));
+    },
     async setFixed(nomineeId, on) { // ganador previsto: pase lo que pase en las urnas, este nominado gana su premio (solo uno por premio)
       const n = await nomOr404(nomineeId);
       await db.tx(async (t) => {

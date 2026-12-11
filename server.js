@@ -210,8 +210,16 @@ route('GET', '/api/voice/clip', async (req, res) => {
   send(res, 200, f.data, { 'Content-Type': f.mime, 'Cache-Control': 'public, max-age=86400' });
 });
 const BOOT = Date.now(); // cambia en cada arranque/despliegue: una /pantalla abierta con código viejo se recarga sola
-route('GET', '/api/screen', async (req, res) =>
-  json(res, 200, { ...(await store.publicState(null)), joinUrl: (await publicUrl()) + '/', build: BOOT }));
+route('GET', '/api/screen', async (req, res) => {
+  const st = await store.publicState(null);
+  const songs = ['locked', 'reveal'].includes(st.phase) && st.round ? await store.songsOf(st.round.category.id) : {}; // la pantalla las descarga con la votación ya cerrada
+  json(res, 200, { ...st, songs, joinUrl: (await publicUrl()) + '/', build: BOOT });
+});
+route('GET', '/api/song', async (req, res) => {
+  const f = await store.getSong(Number(new URL(req.url, 'http://x').searchParams.get('n')) || 0, true);
+  if (!f) return send(res, 404, 'No encontrado');
+  send(res, 200, f.data, { 'Content-Type': f.mime, 'Cache-Control': 'no-store' });
+});
 route('GET', '/api/qr.svg', async (req, res) => {
   const svg = await QRCode.toString((await publicUrl()) + '/', { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
   send(res, 200, svg, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' });
@@ -379,6 +387,26 @@ route('POST', '/api/admin/nominees/:id/bonus', async (req, res, p) => {
 }, true);
 route('POST', '/api/admin/nominees/:id/winner', async (req, res, p) =>
   json(res, 200, { bonus: await store.forceWinner(p.id) }), true);
+const isMp3 = (b) => b.length > 500 && ((b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0));
+route('POST', '/api/admin/nominees/:id/song', async (req, res, p) => {
+  const buf = await readBody(req, 15 * 1024 * 1024);
+  if (!isMp3(buf)) throw new HttpError(415, 'El archivo no es un mp3 válido.');
+  await store.putSong(int(p.id, 'Nominado'), buf, new URL(req.url, 'http://x').searchParams.get('name') || '');
+  json(res, 200, { ok: true });
+}, true);
+route('POST', '/api/admin/nominees/:id/song/config', async (req, res, p) => {
+  await store.setSongCfg(int(p.id, 'Nominado'), await readJson(req));
+  json(res, 200, { ok: true });
+}, true);
+route('DELETE', '/api/admin/nominees/:id/song', async (req, res, p) => {
+  await store.removeSong(int(p.id, 'Nominado'));
+  json(res, 200, { ok: true });
+}, true);
+route('GET', '/api/admin/nominees/:id/song', async (req, res, p) => {
+  const f = await store.getSong(int(p.id, 'Nominado'), false);
+  if (!f) return send(res, 404, 'No encontrado');
+  send(res, 200, f.data, { 'Content-Type': f.mime, 'Cache-Control': 'no-store' });
+}, true);
 route('POST', '/api/admin/nominees/:id/fixed', async (req, res, p) => {
   const b = await readJson(req);
   json(res, 200, { fixed: await store.setFixed(int(p.id, 'Nominado'), !!b.fixed) });
