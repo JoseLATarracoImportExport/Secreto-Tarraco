@@ -396,7 +396,7 @@
     rg.gain.setValueAtTime(0, now); rg.gain.linearRampToValueAtTime(0.9, now + 0.12); rg.gain.setValueAtTime(0.9, th - 0.12); rg.gain.linearRampToValueAtTime(0, th - 0.01); rs.start(now, 1); rs.stop(th);
     const pos = hit - lead, T = th - lead, dur = Math.min(max > 0 ? max : 1e9, buf.duration - pos, 15), fade = Math.min(2.5, dur / 3);
     const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; s.connect(g); g.connect(ctx.destination);
-    g.gain.setValueAtTime(0, T); g.gain.linearRampToValueAtTime(v, T + 0.08); g.gain.setValueAtTime(v, T + dur - fade); g.gain.linearRampToValueAtTime(0, T + dur - 0.05);
+    g.gain.setValueAtTime(v * 0.2, T); g.gain.linearRampToValueAtTime(v, T + 0.45); g.gain.setValueAtTime(v, T + dur - fade); g.gain.linearRampToValueAtTime(0, T + dur - 0.05);
     s.start(T, pos); s.stop(T + dur);
     songStop = setTimeout(stopSongTry, (2.3 + dur) * 1000);
   }

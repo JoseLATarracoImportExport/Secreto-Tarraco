@@ -416,7 +416,7 @@
       const dur = Math.min(cfg.max > 0 ? cfg.max : 1e9, buf.duration - pos), v = Math.max(0.1, Math.min(1, cfg.vol / 100)) * 0.9, fade = Math.min(2.5, dur / 3), th = th0;
       const s = actx.createBufferSource(), g = actx.createGain();
       s.buffer = buf; s.connect(g); g.connect(actx.destination);
-      g.gain.setValueAtTime(0, T); g.gain.linearRampToValueAtTime(v, T + 0.08);
+      g.gain.setValueAtTime(v * 0.2, T); g.gain.linearRampToValueAtTime(v, T + 0.45); // entra suave y sube en medio segundo
       g.gain.setValueAtTime(v, th + 0.6); g.gain.linearRampToValueAtTime(v * 0.5, th + 1); g.gain.setValueAtTime(v * 0.5, th + 3.6); g.gain.linearRampToValueAtTime(v, th + 4.8);
       g.gain.setValueAtTime(v, T + dur - fade); g.gain.linearRampToValueAtTime(0, T + dur - 0.05);
       s.start(T, pos); s.stop(T + dur);
