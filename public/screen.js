@@ -169,7 +169,7 @@
       if (kind === 'lobby') sfx('lobby');
       if (kind === 'final') { fired.add(kind); sfx('final'); confetti(220); later(() => say('Estos son los ganadores de los Tarraco Awards. Enhorabuena a todos.'), 1500); }
       else if (kind.startsWith('reveal') && S.round.winners.length && !fired.has(kind)) {
-        fired.add(kind); const ws = winnerSong(S.round.winners); if (!(ws && songMusic(ws[0], ws[1], performance.now()))) winnerMusic(); celebrate(2550); // el suspense dura 3 s; la música (si suena) y el flash caen a los 3,0 s
+        fired.add(kind); if (!(S.song && songMusic(S.round.category.id, S.song, performance.now()))) winnerMusic(); celebrate(2550); // el suspense dura 3 s; la música (si suena) y el flash caen a los 3,0 s
         const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
         // locución de presentador: primero la frase, una pausa y después el nombre
         setTimeout(() => say('Y el ganador es…'), 700); // también en empate: decir «¡Empate!» antes de la animación destriparía el resultado
@@ -368,7 +368,7 @@
     s.start(t); duckUntil = performance.now() + 15500;
     return true;
   }
-  // Canción del ganador (el admin la sube por nominado): sustituye a la música épica. El «golpe» de la canción cae a los 3,0 s de la revelación,
+  // Canción del premio (la sube el admin; suena para quien gane): sustituye a la música épica. El «golpe» de la canción cae a los 3,0 s de la revelación,
   // justo con el flash y el nombre; si el golpe está antes de los 3 s la canción empieza más tarde, y si está después empieza ya por la mitad (con la voz de «Y el ganador es…» encima).
   // Baja a la mitad mientras se dice el nombre, se apaga sola a los «Dura» segundos y se corta con suavidad al pasar a otra pantalla.
   const songBufs = new Map(), songLoading = new Map();
@@ -376,16 +376,15 @@
   function loadSong(id) {
     if (songBufs.has(id)) return Promise.resolve(songBufs.get(id));
     if (!actx) return Promise.resolve(null);
-    if (!songLoading.has(id)) songLoading.set(id, fetch('/api/song?n=' + id, { cache: 'no-store' }).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+    if (!songLoading.has(id)) songLoading.set(id, fetch('/api/song?c=' + id, { cache: 'no-store' }).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); })
       .then((ab) => actx.decodeAudioData(ab)).then((b) => { songBufs.set(id, b); songLoading.delete(id); return b; }).catch(() => { songLoading.delete(id); return null; }));
     return songLoading.get(id);
   }
   function preloadSongs() { // con la votación cerrada el servidor las ofrece: se bajan ya para que suenen sin retraso
-    const m = (S && S.songs) || {};
-    for (const id of [...songBufs.keys()]) if (!m[id]) songBufs.delete(id); // un audio descomprimido pesa decenas de MB: solo las del premio en curso
-    for (const id of Object.keys(m)) loadSong(Number(id));
+    const id = S && S.song && S.round ? S.round.category.id : 0;
+    for (const k of [...songBufs.keys()]) if (k !== id) songBufs.delete(k); // un audio descomprimido pesa decenas de MB: solo el del premio en curso
+    if (id) loadSong(id);
   }
-  const winnerSong = (ids) => { const m = (S && S.songs) || {}, id = ids.find((i) => m[i]); return id ? [id, m[id]] : null; };
   function songMusic(id, cfg, t0) { // devuelve true si va a sonar la canción (si no, suena la música épica de siempre)
     if (!actx || introState === 'playing' || !sfxOn()) return false;
     const tok = ++songTok;
