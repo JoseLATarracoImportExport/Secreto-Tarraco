@@ -22,6 +22,7 @@
   };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+  let booted = false;           // false hasta pintar la primera pantalla real: tras un F5 el resultado ya revelado sale quieto, sin repetir la animación
   let S = null;                 // último estado recibido del servidor
   let voterId = LS.get('tarraco_voter') || '';
   const selected = {};          // categoría -> nominado elegido (aún sin confirmar)
@@ -274,8 +275,9 @@
     lastHtml = html;
     app.innerHTML = html;
     if (kind !== lastKind) {
+      const reloaded = !booted && kind.startsWith('reveal'); if (kind !== 'load' && kind !== 'err') booted = true;
       lastKind = kind;
-      app.firstElementChild.classList.add('enter');
+      if (reloaded) fired.add(kind); else app.firstElementChild.classList.add('enter');
       window.scrollTo(0, 0);
       if (kind === 'final') { fired.add(kind); confetti(140); }
       else if (kind.startsWith('reveal') && S.round.winners.length && !fired.has(kind)) { fired.add(kind); celebrateWin(); }

@@ -9,6 +9,7 @@
   const initials = (n) => n.split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·';
   const avatar = (n) => (n.photo ? `<img src="${esc(n.photo)}" alt="">` : `<span class="ini">${esc(initials(n.name))}</span>`);
 
+  let booted = false; // false hasta pintar la primera pantalla real: tras un F5 el resultado ya revelado sale quieto, sin repetir la animación ni la música
   let S = null, lastHtml = '', lastSig = '', lastKind = '', offset = 0, ok = true, lastPresent = null, lastSec = null;
   const prevW = {}, prevV = {}, fired = new Set(), timerTotal = {};
 
@@ -163,9 +164,10 @@
     lastHtml = html;
     app.innerHTML = html;
     if (kind !== lastKind) {
+      const reloaded = !booted && kind.startsWith('reveal'); if (kind !== 'load') booted = true;
       lastKind = kind;
       if (!kind.startsWith('reveal')) stopSong();
-      app.firstElementChild.classList.add('enter');
+      if (reloaded) fired.add(kind); else app.firstElementChild.classList.add('enter');
       if (kind === 'lobby') sfx('lobby');
       if (kind === 'final') { fired.add(kind); sfx('final'); confetti(220); later(() => say('Estos son los ganadores de los Tarraco Awards. Enhorabuena a todos.'), 1500); }
       else if (kind.startsWith('reveal') && S.round.winners.length && !fired.has(kind)) {

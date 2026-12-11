@@ -348,6 +348,7 @@
       if (f.size > 14 * 1024 * 1024) throw new Error('La canción pesa demasiado (máx. 14 MB): recórtala o bájale la calidad.');
       toast('Subiendo la canción…', true);
       await api(`/api/admin/categories/${id}/song`, 'POST', undefined, f);
+      pBufs.delete('song' + id);
       await reload();
     }, 'Canción subida: ajusta el «golpe» y pulsa Probar');
   });
@@ -358,6 +359,7 @@
     const files = [...songsInput.files].sort((a, b) => parseInt(a.name, 10) - parseInt(b.name, 10)); songsInput.value = '';
     if (!files.length) return;
     act(async () => {
+      pBufs.clear();
       const orden = D.categories.filter((c) => c.active && c.nominees.length >= 2), ok = [], bad = [];
       for (const f of files) {
         const m = /^\s*(\d+)\s*[-_.\s]+\s*(.+?)\.mp3$/i.exec(f.name);
@@ -373,7 +375,31 @@
       else toast(ok.length + ' canciones subidas. Ajusta el «golpe» de cada una y pulsa Probar.', true);
     });
   });
-  const stopSongTry = () => { clearTimeout(songStop); if (songAudio) { songAudio.pause(); songAudio = null; } document.querySelectorAll('[data-a=songtry]').forEach((b) => { b.textContent = '▶ Probar'; }); };
+  // Prueba con la MISMA secuencia que /pantalla: 3 s de subida de tensión, corte, y la canción entra en su golpe (para ajustar el segundo a oído)
+  const pBufs = new Map();
+  const stopSongTry = () => {
+    clearTimeout(songStop);
+    if (songAudio) { try { songAudio.ctx.close(); } catch {} songAudio = null; }
+    document.querySelectorAll('[data-a=songtry]').forEach((b) => { b.textContent = '▶ Probar'; });
+  };
+  async function pBuf(ctx, key, url) {
+    if (!pBufs.has(key)) { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error('No se pudo cargar el audio'); pBufs.set(key, await r.arrayBuffer()); }
+    return ctx.decodeAudioData(pBufs.get(key).slice(0));
+  }
+  async function playSongTry(cid, hit, max, vol) {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)(); songAudio = { ctx };
+    await ctx.resume();
+    const [riser, buf] = await Promise.all([pBuf(ctx, 'riser', '/sfx/ganador.mp3'), pBuf(ctx, 'song' + cid, `/api/admin/categories/${cid}/song`)]);
+    if (!songAudio || songAudio.ctx !== ctx) return;
+    const now = ctx.currentTime + 0.15, th = now + 3, lead = Math.min(hit, 0.1), v = vol * 0.9;
+    const rs = ctx.createBufferSource(), rg = ctx.createGain(); rs.buffer = riser; rs.connect(rg); rg.connect(ctx.destination);
+    rg.gain.setValueAtTime(0.9, now); rg.gain.setValueAtTime(0.9, th - 0.12); rg.gain.linearRampToValueAtTime(0, th - 0.01); rs.start(now); rs.stop(th);
+    const pos = hit - lead, T = th - lead, dur = Math.min(max > 0 ? max : 1e9, buf.duration - pos, 15), fade = Math.min(2.5, dur / 3);
+    const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; s.connect(g); g.connect(ctx.destination);
+    g.gain.setValueAtTime(0, T); g.gain.linearRampToValueAtTime(v, T + 0.08); g.gain.setValueAtTime(v, T + dur - fade); g.gain.linearRampToValueAtTime(0, T + dur - 0.05);
+    s.start(T, pos); s.stop(T + dur);
+    songStop = setTimeout(stopSongTry, (3.3 + dur) * 1000);
+  }
   const photoInput = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
   document.body.appendChild(photoInput); // fuera de la pestaña, que se redibuja sola
   photoInput.addEventListener('change', () => {
@@ -656,13 +682,12 @@
           break;
         }
         case 'songrm': if (!confirm('¿Quitar la canción de este premio?')) return; stopSongTry(); await api(`/api/admin/categories/${cid}/song`, 'DELETE'); await reload(); break;
-        case 'songtry': { // oye cómo entra: empieza una décima antes del golpe (en la pantalla antes suena la subida de tensión) y para a los 12 s
+        case 'songtry': { // misma secuencia que la pantalla: 3 s de tensión y la canción entra en su golpe (máx. 15 s de canción)
           const was = el.textContent.startsWith('⏹'); stopSongTry();
           if (was) break;
-          const hit = Number($('[data-sf=hit]', card).value) || 0, vol = (Number($('[data-sf=vol]', card).value) || 100) / 100;
-          songAudio = new Audio(`/api/admin/categories/${cid}/song`); songAudio.volume = vol * 0.9;
-          songAudio.addEventListener('loadedmetadata', () => { songAudio.currentTime = Math.max(0, hit - 0.1); songAudio.play().catch(() => toast('El navegador no deja reproducir: pulsa otra vez')); });
-          el.textContent = '⏹ Parar'; songStop = setTimeout(stopSongTry, 12000);
+          const hit = Number($('[data-sf=hit]', card).value) || 0, max = Number($('[data-sf=max]', card).value) || 0, vol = (Number($('[data-sf=vol]', card).value) || 100) / 100;
+          el.textContent = '⏹ Parar';
+          playSongTry(cid, hit, max, vol).catch((e) => { stopSongTry(); toast(e.message); });
           break;
         }
         case 'photo': await saveCard(card); pendingPerson = null; pendingNominee = nid; $('#file').value = ''; $('#file').click(); break;
