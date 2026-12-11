@@ -423,3 +423,7 @@ body.fan ::selection{background:var(--teal);color:#fff}
 .lite .fan .trophy,.lite .wp .crown{filter:none}
 .lite .aurora .blob{width:90vmax;height:90vmax}
 @media (max-width:700px){.fan:not(.scr) .aurora .b3,.fan:not(.scr) .aurora .b4{mix-blend-mode:normal}} /* el modo «screen» de esas capas enormes es lo que más corrompe el dibujo en móviles flojos */
+.lang{position:fixed;z-index:40;top:calc(6px + env(safe-area-inset-top));right:8px;display:flex;border:1px solid rgba(126,211,220,.45);border-radius:999px;overflow:hidden;background:rgba(10,30,44,.55);backdrop-filter:blur(6px)}
+.lang button{all:unset;cursor:pointer;padding:5px 10px;font:600 .72rem/1 inherit;letter-spacing:.08em;color:rgba(255,255,255,.7)}
+.lang button.on{background:var(--teal,#008996);color:#fff}
+.rtop{padding-right:92px}.top-timer{padding:0 92px}
