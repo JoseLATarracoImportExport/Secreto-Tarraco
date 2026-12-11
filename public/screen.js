@@ -175,7 +175,7 @@
         const w = S.round.nominees.filter((n) => S.round.winners.includes(n.id));
         // locución de presentador: primero la frase, una pausa y después el nombre
         setTimeout(() => say('Y el ganador es…'), 400); // también en empate: decir «¡Empate!» antes de la animación destriparía el resultado
-        setTimeout(() => say([...(w.length > 1 ? ['¡Empate!'] : []), ...w.flatMap((n, i) => (i ? ['y', ...heard(n).slice(0, 1)] : heard(n).slice(0, 1)))], undefined, (i) => (w.length > 1 && i === 0 ? 0.5 : 0.05)) /* ganador: solo el nombre, sin comentario; 'y' seguida */, 2250);
+        setTimeout(() => say([...(w.length > 1 ? ['¡Empate!'] : []), ...w.flatMap((n, i) => (i ? ['y', ...heard(n).slice(0, 1)] : heard(n).slice(0, 1)))], undefined, (i) => (w.length > 1 && i === 0 ? 0.5 : 0.05)) /* ganador: solo el nombre, sin comentario; 'y' seguida */, w.length > 1 ? 2200 : 2650); // el nombre se oye cuando su foto ya ha saltado y el texto está saliendo (la foto entra al golpe, a los 2,0 s)
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
         sfx(n ? 'nominee' : 'category');
@@ -332,7 +332,7 @@
   function startAudio() {
     if (actx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (AC) { actx = new AC(); SFX.forEach(decodeSfx); decodeMusic(); }
+    if (AC) { actx = new AC(); SFX.forEach(decodeSfx); decodeMusic(); preloadSongs(); }
   }
   function sfx(name, vol = 1, force = false) {
     if (!actx || !bufs[name] || introState === 'playing' || (!force && !sfxOn())) return;
@@ -383,7 +383,7 @@
       .then((ab) => actx.decodeAudioData(ab)).then((b) => { songBufs.set(id, b); songLoading.delete(id); return b; }).catch(() => { songLoading.delete(id); return null; }));
     return songLoading.get(id);
   }
-  function preloadSongs() { // con la votación cerrada el servidor la ofrece: se baja ya para que suene sin retraso
+  function preloadSongs() { // el servidor la ofrece desde que se presenta el premio: se baja y se descodifica con tiempo para que suene en el instante exacto
     const id = S && S.song && S.round ? S.round.category.id : 0;
     for (const k of [...songBufs.keys()]) if (k !== id) songBufs.delete(k); // un audio descomprimido pesa decenas de MB: solo el del premio en curso
     if (id) loadSong(id);
@@ -417,7 +417,7 @@
       const s = actx.createBufferSource(), g = actx.createGain();
       s.buffer = buf; s.connect(g); g.connect(actx.destination);
       g.gain.setValueAtTime(v * 0.2, T); g.gain.linearRampToValueAtTime(v, T + 0.45); // entra suave y sube en medio segundo
-      g.gain.setValueAtTime(v, th + 0.6); g.gain.linearRampToValueAtTime(v * 0.5, th + 1); g.gain.setValueAtTime(v * 0.5, th + 3.6); g.gain.linearRampToValueAtTime(v, th + 4.8);
+      g.gain.setValueAtTime(v, th + 0.5); g.gain.linearRampToValueAtTime(v * 0.5, th + 0.9); g.gain.setValueAtTime(v * 0.5, th + 3.6); g.gain.linearRampToValueAtTime(v, th + 4.8);
       g.gain.setValueAtTime(v, T + dur - fade); g.gain.linearRampToValueAtTime(0, T + dur - 0.05);
       s.start(T, pos); s.stop(T + dur);
       songNode = { s, g }; muteUntil = performance.now() + (T - now + dur) * 1000 + 1200;

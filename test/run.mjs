@@ -614,13 +614,14 @@ try {
     eq(o.hasSong, true); eq(o.songName, 'Gasolina'); eq(o.songHit, 12.5); eq(o.songMax, 25); eq(o.songVol, 80); eq(o2.hasSong, false);
     ok(!JSON.stringify(cats).includes('song-'), 'el nombre del fichero no sale en el overview');
     eq((await admin('GET', `/api/admin/categories/${cid}/song`)).status, 200, 'el admin la escucha siempre');
-    eq((await call('GET', `/api/song?c=${cid}`)).status, 404, 'público: no mientras no esté la ronda cerrada');
+    eq((await call('GET', `/api/song?c=${cid}`)).status, 404, 'público: no mientras no sea el premio en curso');
     eq((await call('GET', '/api/screen')).data.song ?? null, null);
     eq((await gala({ action: 'start', categoryId: cid, seconds: 0 })).status, 200);
-    eq((await call('GET', `/api/song?c=${cid}`)).status, 404, 'votando: no se baja');
-    eq((await call('GET', '/api/screen')).data.song ?? null, null);
+    eq((await call('GET', `/api/song?c=${cid}`)).status, 200, 'en curso: la pantalla la baja con tiempo');
+    eq((await call('GET', `/api/song?c=${c2.data.id}`)).status, 404, 'otro premio: no es el de la ronda');
+    eq((await call('GET', '/api/screen')).data.song, { hit: 12.5, max: 25, vol: 80 });
     eq((await gala({ action: 'lock' })).status, 200);
-    eq((await call('GET', `/api/song?c=${cid}`)).status, 200, 'cerrada: la pantalla puede descargarla');
+    eq((await call('GET', `/api/song?c=${cid}`)).status, 200, 'cerrada: sigue disponible');
     eq((await call('GET', '/api/screen')).data.song, { hit: 12.5, max: 25, vol: 80 });
     await gala({ action: 'reveal' });
     eq((await call('GET', `/api/song?c=${cid}`)).status, 200, 'revelada también');

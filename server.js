@@ -212,7 +212,7 @@ route('GET', '/api/voice/clip', async (req, res) => {
 const BOOT = Date.now(); // cambia en cada arranque/despliegue: una /pantalla abierta con código viejo se recarga sola
 route('GET', '/api/screen', async (req, res) => {
   const st = await store.publicState(null);
-  const song = ['locked', 'reveal'].includes(st.phase) && st.round ? await store.songOf(st.round.category.id) : null; // la pantalla la descarga con la votación ya cerrada
+  const song = ['present', 'round', 'locked', 'reveal'].includes(st.phase) && st.round ? await store.songOf(st.round.category.id) : null; // la pantalla la descarga en cuanto se presenta el premio: así está lista y decodificada al revelar (la canción es del premio, no delata al ganador)
   json(res, 200, { ...st, song, joinUrl: (await publicUrl()) + '/', build: BOOT });
 });
 route('GET', '/api/song', async (req, res) => {

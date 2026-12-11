@@ -673,10 +673,10 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       await rmSong(c.song);
       bump();
     },
-    async getSong(categoryId, publicOnly) { // publicOnly: solo con la votación cerrada o revelada y del premio en curso (la pantalla la baja antes de revelar)
+    async getSong(categoryId, publicOnly) { // publicOnly: solo la del premio en curso (la pantalla la baja al presentarlo, mucho antes de revelar)
       const c = (await q('SELECT song FROM categories WHERE id=$1', [categoryId]))[0];
       if (!c || !c.song) return null;
-      if (publicOnly) { const S = await settingsOf(); if (!['locked', 'reveal'].includes(S.phase) || num(S, 'round_cat') !== categoryId) return null; }
+      if (publicOnly) { const S = await settingsOf(); if (!['present', 'round', 'locked', 'reveal'].includes(S.phase) || num(S, 'round_cat') !== categoryId) return null; }
       return getFile(c.song);
     },
     async songOf(categoryId) { // {hit,max,vol} de la canción del premio, o null

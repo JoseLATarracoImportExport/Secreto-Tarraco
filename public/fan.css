@@ -218,29 +218,29 @@ body.fan ::selection{background:var(--teal);color:#fff}
 /* ---------- Momento del ganador ---------- */
 .hero-win{position:relative;flex:none;text-align:center;padding:0 0 4px;isolation:isolate}
 .hero-win .rays{position:absolute;left:50%;top:48%;width:620px;height:620px;margin:-310px 0 0 -310px;z-index:-1;pointer-events:none;background:repeating-conic-gradient(from 0deg,rgba(255,255,255,.2) 0 5deg,transparent 5deg 22deg);-webkit-mask:radial-gradient(circle,#000 0,transparent 66%);mask:radial-gradient(circle,#000 0,transparent 66%);animation:orbit 22s linear infinite}
-.enter .hero-win .rays{animation:orbit 22s linear infinite,fadein 1.2s calc(var(--d,0s) + .4s) backwards}
+.enter .hero-win .rays{animation:orbit 22s linear infinite,fadein 1.2s calc(var(--d,0s) + .1s) backwards}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 .win-kicker{font-size:.95rem;letter-spacing:.22em;text-transform:uppercase;color:var(--glow)!important}
-.enter .win-kicker{animation:up .6s calc(var(--d,0s) + .1s) backwards}
+.enter .win-kicker{animation:up .6s calc(var(--d,0s) + .05s) backwards}
 .win-kicker.none{padding:26px 0 10px;text-align:center;font-size:1.05rem}
 .win-pics{display:flex;justify-content:center;gap:14px;margin:26px 0 4px}
 .wp{position:relative;width:min(52vw,27svh,220px);aspect-ratio:4/5}
-.enter .wp{animation:winpop .9s calc(var(--d,0s) + .5s) cubic-bezier(.2,1.6,.4,1) backwards}
+.enter .wp{animation:winpop .8s calc(var(--d,0s) + .05s) cubic-bezier(.2,1.6,.4,1) backwards}
 .tie .wp{width:min(40vw,21svh,170px)}
 .wp .pic{display:block;width:100%;height:100%;border-radius:18px;overflow:hidden;background:var(--teal-dark);box-shadow:0 0 0 3px #fff,0 0 0 7px var(--teal),0 0 56px 14px rgba(126,211,220,.75)}
 .wp .pic img{width:100%;height:100%;object-fit:cover;object-position:50% 12%;display:block}
 .wp .crown{position:absolute;left:50%;top:-26px;transform:translateX(-50%);z-index:2;color:#fff;line-height:0;filter:drop-shadow(0 0 10px rgba(126,211,220,.95))}
-.enter .wp .crown{animation:crown .8s calc(var(--d,0s) + 1.1s) backwards}
+.enter .wp .crown{animation:crown .7s calc(var(--d,0s) + .75s) backwards}
 @keyframes winpop{from{opacity:0;transform:scale(.2) rotate(-12deg)}to{opacity:1;transform:none}}
 @keyframes crown{from{opacity:0;transform:translateX(-50%) translateY(-26px) scale(.4)}to{opacity:1;transform:translateX(-50%)}}
 .win-name{font-size:clamp(1.9rem,10vw,2.9rem);margin:14px 0 2px}
 .win-com{font-size:1.05rem;color:#e6f6f8;opacity:.9;margin:0 0 6px;max-width:26ch;margin-inline:auto;line-height:1.25}
 .pcom{font-size:1.1rem;color:#e6f6f8;opacity:.9;text-align:center;max-width:26ch;margin:8px auto 0;line-height:1.25}
 .fan .nom .nm .cm{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--cl);overflow:hidden;font-size:.78em;opacity:.8;margin-top:3px;line-height:1.15}
-.enter .win-name{animation:up .7s calc(var(--d,0s) + 1s) backwards,shine 7s linear infinite}
+.enter .win-name{animation:up .6s calc(var(--d,0s) + .4s) backwards,shine 7s linear infinite}
 .win-name i{font-style:normal;font-size:.55em;opacity:.8}
 .win-stat{color:#fff}
-.enter .win-stat{animation:up .6s calc(var(--d,0s) + 1.3s) backwards}
+.enter .win-stat{animation:up .6s calc(var(--d,0s) + .95s) backwards}
 .win-stat b{font-weight:300;font-size:1.7rem;font-variant-numeric:tabular-nums}
 .you-w{color:var(--glow);font-weight:600}
 .rv.has-win .res{gap:6px;grid-auto-rows:minmax(0,56px)}
@@ -311,8 +311,8 @@ body.fan ::selection{background:var(--teal);color:#fff}
 @keyframes susblink{50%{opacity:.35}}
 /* latidos del "?": lentos al principio y cada vez más rápidos hasta el golpe */
 @keyframes susbeat{0%,25%,50%,63%,77%,87%,93%,97%{transform:scale(1)}3%,28%,53%,66%,80%,89%,94.5%,98.5%{transform:scale(1.14)}100%{transform:scale(1.3)}}
-.fan .susp.enter .res li,.fan .rv.has-win.enter .res li{animation-delay:calc(var(--d,0s) + 1.9s + var(--i) * 150ms)}
-.susp.enter .side>h2,.susp.enter .total,.rv.has-win.enter .total,.rv.has-win.enter .wait2{animation:fadein .7s calc(var(--d,0s) + 1.7s) backwards}
+.fan .susp.enter .res li,.fan .rv.has-win.enter .res li{animation-delay:calc(var(--d,0s) + 1.45s + var(--i) * 120ms)}
+.susp.enter .side>h2,.susp.enter .total,.rv.has-win.enter .total,.rv.has-win.enter .wait2{animation:fadein .7s calc(var(--d,0s) + 1.25s) backwards}
 /* el resto de nominados, más pequeños que el ganador */
 .scr .reveal .side h2{font-size:1.5rem}
 .scr .res{gap:1vmin}
