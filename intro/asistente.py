@@ -11,13 +11,16 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops
 import imageio_ffmpeg
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+import presentador as PH      # si hay intro/presentador.webp|png|jpg se anima esa foto en vez del personaje dibujado
+FOTO = PH.find_photo() is not None and "--dibujo" not in sys.argv
 FF = imageio_ffmpeg.get_ffmpeg_exe()
 W, H, FPS, SR = 1920, 1080, 30, 44100
 
 # Lo que dice el asistente: (texto para grabar, antetítulo en pantalla, título en pantalla). Una grabación por línea: 01.mp3, 02.mp3…
 LINEAS = [
-    ("Hola a todos… permitidme que me presente.", "BUENAS NOCHES", "BIENVENIDOS"),
-    ("Soy el asistente virtual de Tarraco, y esta noche seré vuestro guía.", "SOY VUESTRO", "ASISTENTE\nVIRTUAL"),
+    ("Hola a todos… sí, soy yo, Jordi. Tranquilos, ahora os lo explico.", "BUENAS NOCHES", "SOY JORDI"),
+    ("Me daba mucha vergüenza hablar delante de tanta gente… así que me he convertido en una inteligencia artificial. Y esta noche seré vuestro guía.", "NADA DE HABLAR EN PÚBLICO", "AHORA SOY\nUNA IA"),
     ("Os explicaré cómo funciona todo: sacáis el móvil, escaneáis el código y votáis a vuestros favoritos.", "ES MUY FÁCIL", "ESCANEA\nY VOTA"),
     ("Habrá premios, risas, algún que otro nervio… y yo me encargaré de que todo salga perfecto.", "ESTA NOCHE HABRÁ", "PREMIOS\nRISAS Y NERVIOS"),
     ("Sin más dilación… ¡dentro vídeo!", "Y AHORA…", "¡DENTRO\nVÍDEO!"),
@@ -204,6 +207,7 @@ def head_layer(mouth, blink, brow, gx, gy, speak):
     return im
 
 def avatar(t, mouth, speaking):
+    if FOTO: return PH.avatar(t, mouth, speaking)
     breath = 2.2 * math.sin(t * 1.7)
     body = body_layer(breath)
     blink_phase = (t % 3.4)
@@ -289,11 +293,12 @@ class Scene:
         mi = min(int(t * FPS), len(self.mouth) - 1)
         av = avatar(t, float(self.mouth[mi]), self.speaking(t))
         sweep = ramp(t, 0.15, 1.35); appear = eo(sweep)
-        aw_, ah_ = av.size; ax, ay = 150, H - ah_ + 110 + (1 - appear) * 40
+        aw_, ah_ = av.size; ax, ay = (50 if FOTO else 150), H - ah_ + (60 if FOTO else 110) + (1 - appear) * 40
         a = np.asarray(av, np.float32); alpha = a[..., 3:4] / 255
         rows = np.arange(ah_)[:, None, None]; edge = (ah_ * (1 - sweep * 1.08))              # el barrido sube de abajo arriba
         vis = np.clip((rows - edge) / 26, 0, 1)
         scan = 1 - 0.07 * (np.arange(ah_)[:, None, None] % 4 < 2) * (1 - 0.6 * ramp(t, 1.4, 2.4))   # líneas de holograma que se suavizan
+        if FOTO: scan = np.ones_like(scan)                                                                # la foto no lleva líneas de holograma
         flick = 1 + 0.015 * math.sin(t * 31)
         # halo de luz alrededor del personaje
         halo = np.asarray(Image.fromarray((alpha[..., 0] * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(22)), np.float32)[..., None] / 255

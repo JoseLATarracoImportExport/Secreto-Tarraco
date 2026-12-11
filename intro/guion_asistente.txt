@@ -1,10 +1,10 @@
 Voz del asistente del intro: una frase por archivo, 01.mp3, 02.mp3… en intro/voz_asistente/
 
 01
-Hola a todos… permitidme que me presente.
+Hola a todos… sí, soy yo, Jordi. Tranquilos, ahora os lo explico.
 
 02
-Soy el asistente virtual de Tarraco, y esta noche seré vuestro guía.
+Me daba mucha vergüenza hablar delante de tanta gente… así que me he convertido en una inteligencia artificial. Y esta noche seré vuestro guía.
 
 03
 Os explicaré cómo funciona todo: sacáis el móvil, escaneáis el código y votáis a vuestros favoritos.
