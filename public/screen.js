@@ -368,11 +368,12 @@
     s.start(t); duckUntil = performance.now() + 15500;
     return true;
   }
-  // Canción del premio (la sube el admin; suena para quien gane): sustituye a la música épica. El «golpe» de la canción cae a los 3,0 s de la revelación,
-  // justo con el flash y el nombre; si el golpe está antes de los 3 s la canción empieza más tarde, y si está después empieza ya por la mitad (con la voz de «Y el ganador es…» encima).
-  // Baja a la mitad mientras se dice el nombre, se apaga sola a los «Dura» segundos y se corta con suavidad al pasar a otra pantalla.
+  // Canción del premio (la sube el admin; suena para quien gane). Secuencia limpia, a contar desde que empieza la revelación:
+  //   0–3 s  la subida de tensión de la música épica (public/sfx/ganador.mp3), debajo de «Y el ganador es…»
+  //   3,0 s  el golpe: la subida se corta justo ahí (queda solo el impacto) y entra la canción EN su segundo de «golpe», con el flash y el nombre
+  // Después baja a la mitad mientras se dice el nombre, se apaga sola a los «Dura» segundos y se corta con suavidad al pasar de pantalla.
   const songBufs = new Map(), songLoading = new Map();
-  let songNode = null, songTok = 0;
+  let songNode = null, songTok = 0, riserNode = null;
   function loadSong(id) {
     if (songBufs.has(id)) return Promise.resolve(songBufs.get(id));
     if (!actx) return Promise.resolve(null);
@@ -380,39 +381,55 @@
       .then((ab) => actx.decodeAudioData(ab)).then((b) => { songBufs.set(id, b); songLoading.delete(id); return b; }).catch(() => { songLoading.delete(id); return null; }));
     return songLoading.get(id);
   }
-  function preloadSongs() { // con la votación cerrada el servidor las ofrece: se bajan ya para que suenen sin retraso
+  function preloadSongs() { // con la votación cerrada el servidor la ofrece: se baja ya para que suene sin retraso
     const id = S && S.song && S.round ? S.round.category.id : 0;
     for (const k of [...songBufs.keys()]) if (k !== id) songBufs.delete(k); // un audio descomprimido pesa decenas de MB: solo el del premio en curso
     if (id) loadSong(id);
   }
   function songMusic(id, cfg, t0) { // devuelve true si va a sonar la canción (si no, suena la música épica de siempre)
-    if (!actx || introState === 'playing' || !sfxOn()) return false;
-    const tok = ++songTok;
+    if (!actx || !bufs.ganador || introState === 'playing' || !sfxOn()) return false;
+    const tok = ++songTok, now0 = actx.currentTime;
+    if (actx.state === 'suspended') actx.resume().catch(() => {});
+    const th0 = now0 + 3; // el golpe, a los 3,0 s de la revelación
+    // 1) subida de tensión: el principio de la música épica; se corta tras el impacto para dejar sitio a la canción
+    const rs = actx.createBufferSource(), rg = actx.createGain();
+    rs.buffer = bufs.ganador; rs.connect(rg); rg.connect(actx.destination);
+    rg.gain.setValueAtTime(0.9, now0); rg.gain.setValueAtTime(0.9, th0 + 0.05); rg.gain.linearRampToValueAtTime(0, th0 + 0.4);
+    rs.start(now0); rs.stop(th0 + 0.45); riserNode = { s: rs, g: rg };
+    duckUntil = performance.now() + 4000;
+    // 2) la canción, que entra en su «golpe» justo cuando cae el de la subida
     loadSong(id).then((buf) => {
       if (tok !== songTok) return;
-      if (!buf) return void winnerMusic();
-      if (actx.state === 'suspended') actx.resume().catch(() => {});
-      const e = (performance.now() - t0) / 1000; // segundos desde que empezó la revelación (si la canción tardó en bajar, se alcanza el golpe igualmente)
-      let pos = cfg.hit + e - 3, delay = 0;
-      if (pos < 0) { delay = -pos; pos = 0; }
+      if (!buf) { // la canción no ha llegado: sigue la música épica de siempre a partir del corte de la subida
+        const at = Math.max(actx.currentTime, th0 + 0.4), fs = actx.createBufferSource(), fg = actx.createGain();
+        fs.buffer = bufs.ganador; fs.connect(fg); fg.connect(actx.destination);
+        fg.gain.setValueAtTime(0, at); fg.gain.linearRampToValueAtTime(0.8, at + 0.05); fs.start(at, at - now0);
+        songNode = { s: fs, g: fg }; return;
+      }
+      const lead = Math.min(cfg.hit, 0.1); // entra una décima antes del golpe para no cortar el ataque
+      let T = th0 - lead, pos = cfg.hit - lead;
+      const now = actx.currentTime;
+      if (T < now) { pos += now - T; T = now; } // la canción tardó en bajar: se alcanza el golpe igualmente
       if (pos >= buf.duration - 1) return;
-      const dur = Math.min(cfg.max > 0 ? cfg.max : 1e9, buf.duration - pos), now = actx.currentTime, T = now + delay, th = now + Math.max(0, 3 - e), v = Math.max(0.1, Math.min(1, cfg.vol / 100)) * 0.9, fade = Math.min(2.5, dur / 3);
+      const dur = Math.min(cfg.max > 0 ? cfg.max : 1e9, buf.duration - pos), v = Math.max(0.1, Math.min(1, cfg.vol / 100)) * 0.9, fade = Math.min(2.5, dur / 3), th = th0;
       const s = actx.createBufferSource(), g = actx.createGain();
       s.buffer = buf; s.connect(g); g.connect(actx.destination);
-      g.gain.setValueAtTime(0, T); g.gain.linearRampToValueAtTime(v, T + 0.25);
+      g.gain.setValueAtTime(0, T); g.gain.linearRampToValueAtTime(v, T + 0.08);
       g.gain.setValueAtTime(v, th + 0.6); g.gain.linearRampToValueAtTime(v * 0.5, th + 1); g.gain.setValueAtTime(v * 0.5, th + 3.6); g.gain.linearRampToValueAtTime(v, th + 4.8);
       g.gain.setValueAtTime(v, T + dur - fade); g.gain.linearRampToValueAtTime(0, T + dur - 0.05);
       s.start(T, pos); s.stop(T + dur);
-      songNode = { s, g }; duckUntil = performance.now() + (delay + dur) * 1000 + 1200;
+      songNode = { s, g }; duckUntil = performance.now() + (T - now + dur) * 1000 + 1200;
     });
     return true;
   }
   function stopSong() {
     songTok++;
-    if (!songNode) return;
-    const { s, g } = songNode; songNode = null;
-    try { g.gain.cancelScheduledValues(actx.currentTime); g.gain.setTargetAtTime(0, actx.currentTime, 0.15); s.stop(actx.currentTime + 0.9); } catch {}
-    duckUntil = performance.now() + 800;
+    for (const node of [riserNode, songNode]) {
+      if (!node) continue;
+      try { node.g.gain.cancelScheduledValues(actx.currentTime); node.g.gain.setTargetAtTime(0, actx.currentTime, 0.15); node.s.stop(actx.currentTime + 0.9); } catch {}
+    }
+    if (riserNode || songNode) duckUntil = performance.now() + 800;
+    riserNode = songNode = null;
   }
   const limited = (ms) => { let t = 0; return (fn) => { const n = performance.now(); if (n - t >= ms) { t = n; fn(); } }; };
   const joinLimit = limited(350), voteLimit = limited(220);

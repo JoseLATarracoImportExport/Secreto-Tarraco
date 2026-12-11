@@ -269,7 +269,7 @@
             <button class="btn sm danger" data-a="delcat">Eliminar premio</button></div></div>
         <div class="song"><b>🎵 Canción del premio</b> <span class="muted">(suena en pantalla cuando se revela el ganador, gane quien gane)</span>
           ${c.hasSong ? `<span class="tag">🎵 ${esc(c.songName || 'Canción subida')}</span>
-          <label class="fl sm" title="Segundo de la canción donde quieres que «explote» (el estribillo o el golpe). Se hace coincidir con el momento en que sale el ganador en pantalla.">Golpe en el seg.<input type="number" data-sf="hit" min="0" max="1200" step="0.1" value="${c.songHit}"></label>
+          <label class="fl sm" title="Segundo de la canción donde quieres que «explote». Primero suena la subida de tensión y la canción entra justo ahí cuando sale el ganador (el trozo anterior de la canción no suena).">Golpe en el seg.<input type="number" data-sf="hit" min="0" max="1200" step="0.1" value="${c.songHit}"></label>
           <label class="fl sm" title="Segundos que suena en total desde que empieza (0 = hasta el final). Al acabar baja el volumen sola.">Dura (s)<input type="number" data-sf="max" min="0" max="300" step="1" value="${c.songMax}"></label>
           <label class="fl sm">Volumen %<input type="number" data-sf="vol" min="10" max="100" step="5" value="${c.songVol}"></label>
           <button class="btn sm go" data-a="songsave">Guardar</button><button class="btn sm" data-a="songtry">▶ Probar</button><button class="btn sm" data-a="songpick">Cambiar</button><button class="btn sm danger" data-a="songrm">Quitar</button>`
@@ -656,12 +656,12 @@
           break;
         }
         case 'songrm': if (!confirm('¿Quitar la canción de este premio?')) return; stopSongTry(); await api(`/api/admin/categories/${cid}/song`, 'DELETE'); await reload(); break;
-        case 'songtry': { // oye cómo cae: empieza 3 s antes del golpe (como en la pantalla) y para a los 12 s
+        case 'songtry': { // oye cómo entra: empieza una décima antes del golpe (en la pantalla antes suena la subida de tensión) y para a los 12 s
           const was = el.textContent.startsWith('⏹'); stopSongTry();
           if (was) break;
           const hit = Number($('[data-sf=hit]', card).value) || 0, vol = (Number($('[data-sf=vol]', card).value) || 100) / 100;
           songAudio = new Audio(`/api/admin/categories/${cid}/song`); songAudio.volume = vol * 0.9;
-          songAudio.addEventListener('loadedmetadata', () => { songAudio.currentTime = Math.max(0, hit - 3); songAudio.play().catch(() => toast('El navegador no deja reproducir: pulsa otra vez')); });
+          songAudio.addEventListener('loadedmetadata', () => { songAudio.currentTime = Math.max(0, hit - 0.1); songAudio.play().catch(() => toast('El navegador no deja reproducir: pulsa otra vez')); });
           el.textContent = '⏹ Parar'; songStop = setTimeout(stopSongTry, 12000);
           break;
         }
