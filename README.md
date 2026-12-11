@@ -60,6 +60,7 @@ Se maneja todo desde **`/admin`**. La barra fija de arriba siempre muestra el es
    - **Intro en vídeo** (admin → Control o Pantalla): "▶ Reproducir intro" la lanza en `/pantalla` a pantalla completa y con audio (1 min); "⏹ Parar" la corta. El vídeo es `public/video/intro.mp4`, se precarga al abrir `/pantalla` y requiere el mismo clic inicial que la voz. El primer clic en `/pantalla` pone la página en pantalla completa; si no, pulsa F11. Las fuentes del montaje (música, efectos, imagen y mezcla de voz) están en `intro/`; `python intro/montar.py` regenera el vídeo con las voces de `intro/voz/`.
 3. **Cerrar votación** (o se cierra sola al llegar a 0): nadie puede votar y el resultado sigue oculto.
 4. **Revelar resultado**: aparece el ganador en grande, con confeti. Un solo ganador por premio; si empatan, salen todos los empatados.
+   - **Ganador fijo** (solo admin): en *Resultados*, el botón «☆ Fijar como ganador» de un nominado hace que gane su premio pase lo que pase en las urnas (se le suma un voto más que al segundo; la pantalla y los móviles no lo saben). Uno por premio. En producción se marcan de golpe con `intro\fijar_ganadores.ps1` (lista editable en `intro/fijar_ganadores.mjs`; `-Quitar` los quita todos).
 5. **Siguiente ronda** y así hasta **la final**, que muestra la lista de ganadores. También puedes lanzar o repetir cualquier categoría desde la lista de rondas.
 
 - Durante la votación solo el admin ve los conteos. Los móviles y la pantalla ven únicamente cuántos han votado.

@@ -59,6 +59,7 @@ BEGIN
 END $f$ LANGUAGE plpgsql;
 -- Ajuste manual de votos por nominado (puede ser negativo): el resultado muestra votos reales + ajuste
 ALTER TABLE nominees ADD COLUMN IF NOT EXISTS bonus INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE nominees ADD COLUMN IF NOT EXISTS fixed INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE nominees ADD COLUMN IF NOT EXISTS comment TEXT NOT NULL DEFAULT '';
 DROP TRIGGER IF EXISTS nominees_max ON nominees;
 CREATE TRIGGER nominees_max BEFORE INSERT ON nominees FOR EACH ROW EXECUTE FUNCTION nominees_max_chk();
@@ -165,14 +166,22 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     const live = ['present', 'round', 'locked'].includes(S.phase) ? num(S, 'round_cat') : 0;
     return (await playable(qq)).find((c) => !c.played && c.id !== live)?.id ?? null;
   };
+  // Votos efectivos por nominado. Si el premio tiene un ganador fijo, ese nominado nunca baja de «el que más tiene + 1»: gana sea cual sea el reparto real (y aunque no vote nadie).
+  function fixedBoost(list, base) {
+    const out = new Map(list.map((n) => [n.id, base(n)]));
+    const fx = list.find((n) => n.fixed);
+    if (fx) out.set(fx.id, Math.max(out.get(fx.id), 1 + Math.max(0, ...list.filter((n) => n.id !== fx.id).map((n) => out.get(n.id)))));
+    return out;
+  }
   async function resultOf(catId) {
     const [cs, list] = await Promise.all([
       q('SELECT nominee_id AS n, COUNT(*)::int AS c FROM votes WHERE category_id=$1 GROUP BY nominee_id', [catId]),
-      q('SELECT id,name,comment,photo,bonus FROM nominees WHERE category_id=$1 ORDER BY position,id', [catId]),
+      q('SELECT id,name,comment,photo,bonus,fixed FROM nominees WHERE category_id=$1 ORDER BY position,id', [catId]),
     ]);
     const counts = new Map(cs.map((r) => [r.n, r.c]));
     const real = list.reduce((s, n) => s + (counts.get(n.id) || 0), 0);
-    const eff = (n) => Math.max(0, (counts.get(n.id) || 0) + n.bonus); // votos reales + ajuste manual del admin
+    const effs = fixedBoost(list, (n) => Math.max(0, (counts.get(n.id) || 0) + n.bonus)); // votos reales + ajuste manual del admin (+ el ganador fijo, si lo hay)
+    const eff = (n) => effs.get(n.id);
     const total = list.reduce((s, n) => s + eff(n), 0);
     const nominees = list.map((n) => {
       const votes = eff(n);
@@ -290,7 +299,7 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       settingsOf(),
       q('SELECT nominee_id AS n, COUNT(*)::int AS c FROM votes GROUP BY nominee_id'),
       q('SELECT id,name,description,position,active,played FROM categories ORDER BY position,id'),
-      q('SELECT id,category_id,name,comment,photo,position,bonus FROM nominees ORDER BY position,id'),
+      q('SELECT id,category_id,name,comment,photo,position,bonus,fixed FROM nominees ORDER BY position,id'),
       q('SELECT id,name,photo FROM people ORDER BY lower(name),id'),
       q('SELECT COUNT(*)::int AS c, COUNT(DISTINCT voter)::int AS v FROM votes'),
       q("SELECT (SELECT COUNT(*) FROM files WHERE name NOT LIKE 'v-%')::int AS photos, (SELECT COUNT(*) FROM backups)::int AS backups"),
@@ -298,10 +307,9 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
     const counts = new Map(cs.map((r) => [r.n, r.c]));
     const categories = cats.map((c) => {
       // votes = lo que se muestra (reales + ajuste); real = votos de verdad; bonus = ajuste del admin
-      const nominees = noms.filter((n) => n.category_id === c.id).map((n) => {
-        const real = counts.get(n.id) || 0;
-        return { ...n, real, votes: Math.max(0, real + n.bonus) };
-      });
+      const mine = noms.filter((n) => n.category_id === c.id);
+      const effs = fixedBoost(mine, (n) => Math.max(0, (counts.get(n.id) || 0) + n.bonus));
+      const nominees = mine.map((n) => ({ ...n, fixed: !!n.fixed, real: counts.get(n.id) || 0, votes: effs.get(n.id) }));
       return { ...c, active: !!c.active, played: !!c.played, nominees, total: nominees.reduce((s, n) => s + n.votes, 0), real: nominees.reduce((s, n) => s + n.real, 0) };
     });
     return {
@@ -624,6 +632,15 @@ export async function createStore({ databaseUrl = '', dataDir }, onChange = () =
       return r.count;
     },
     // Ajuste manual de votos (para cambiar el resultado desde el panel). El ajuste se suma a los votos reales y se ve en vivo, también ya revelado.
+    async setFixed(nomineeId, on) { // ganador previsto: pase lo que pase en las urnas, este nominado gana su premio (solo uno por premio)
+      const n = await nomOr404(nomineeId);
+      await db.tx(async (t) => {
+        await t.q('UPDATE nominees SET fixed=0 WHERE category_id=$1', [n.category_id]);
+        if (on) await t.q('UPDATE nominees SET fixed=1 WHERE id=$1', [nomineeId]);
+      });
+      bump();
+      return !!on;
+    },
     async setBonus(nomineeId, bonus) {
       await nomOr404(nomineeId);
       bonus = Number(bonus);

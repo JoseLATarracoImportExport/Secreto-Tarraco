@@ -88,7 +88,7 @@ body.fan ::selection{background:var(--teal);color:#fff}
 .fan .nominees.n4 .nom{--pw:30%;--nf:clamp(.95rem,4.2vw,1.15rem);--cl:3}
 .fan .nominees.n5 .nom,.fan .nominees.n6 .nom{--pw:25%;--nf:clamp(.88rem,3.8vw,1.02rem);--cl:2}
 .fan .nominees.n6 .nom{--pw:22%}
-.fan .enter .nom{animation:up .6s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i) * 90ms + 120ms)}
+.fan .enter .nom{animation:up .6s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i) * 60ms + 60ms)}
 .fan .nom:hover{border:0}
 .fan .nom:active{transform:scale(.97)}
 .fan .nom.sel{padding:0;border:0;transform:scale(1.03);box-shadow:0 0 0 3px #fff,0 0 0 6px var(--teal),0 0 24px 6px rgba(0,137,150,.7);z-index:2}
@@ -183,7 +183,7 @@ body.fan ::selection{background:var(--teal);color:#fff}
 .fan .live i{background:var(--glow)}
 .fan .res{display:grid;gap:12px}
 .fan .res li{grid-template-columns:60px 1fr auto;gap:14px;padding:14px;border:0;border-radius:20px;background:#fff;color:var(--ink);box-shadow:var(--shadow);position:relative;overflow:hidden}
-.fan .enter .res li{animation:up .6s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i) * 80ms)}
+.fan .enter .res li{animation:up .6s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i) * 55ms)}
 .fan .res .rpic{width:60px;height:60px;border-radius:14px}
 .fan .res .rn{color:var(--teal-dark);font-size:1.1rem}
 .fan .res .pct{color:var(--ink)}
@@ -407,3 +407,12 @@ body.fan ::selection{background:var(--teal);color:#fff}
 @media (max-height:640px){
   .fan .wp .ini,.fan .voted .mine .ini{font-size:clamp(1.4rem,7.5svh,2.2rem);line-height:1}
 }
+
+/* ---------- Móviles de gama baja (.lite lo pone app.js): sin fondo animado, brillos sencillos y entradas rápidas ---------- */
+.lite .aurora .blob,.lite .aurora .beam{animation:none;will-change:auto}
+.lite .aurora .pt,.lite .aurora .sp{display:none}
+.lite .enter .stag,.lite .enter .nom,.lite .enter .res li{animation-duration:.2s;animation-delay:calc(var(--i) * 25ms)}
+.lite .fan .nom,.lite .nom{box-shadow:none;transition:opacity .2s}
+.lite .nom.sel{transform:none;box-shadow:0 0 0 3px #fff,0 0 0 6px var(--teal)}
+.lite .nominees.has-sel .nom:not(.sel){transform:none}
+.lite .pic img{transition:none}

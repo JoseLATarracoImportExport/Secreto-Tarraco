@@ -175,13 +175,13 @@
       } else if (kind.startsWith('present')) { // voz: primero el premio, luego el nombre de cada nominado al salir
         const r = S.round, n = r.nominees[r.presIdx];
         sfx(n ? 'nominee' : 'category');
-        if (n) later(() => say(heard(n)), 350);
+        if (n) later(() => say(heard(n)), 250);
         else {
           const key = 'c' + r.category.id, d = r.category.description;
           ty = { key, n: 0, done: false }; setTimeout(() => finishTy(key), 25000); // por si la voz no llega a sonar
-          later(() => (d ? say([r.category.name, d], { [d]: typeIn }, 0.85) : say(r.category.name)), 900);
+          later(() => (d ? say([r.category.name, d], { [d]: typeIn }, 0.7) : say(r.category.name)), 600);
         }
-      } else if (kind.startsWith('round') && !fired.has(kind)) { fired.add(kind); sfx('open'); later(() => say('Abierta la votación.'), 700); }
+      } else if (kind.startsWith('round') && !fired.has(kind)) { fired.add(kind); sfx('open'); later(() => say('Abierta la votación.'), 500); }
       else if (kind.startsWith('locked')) sfx('lock');
     }
     const bars = app.querySelectorAll('.bar i[data-w]');
@@ -275,7 +275,7 @@
     src.onended = () => { a.ended = true; if (a.onended) a.onended(); };
     return a;
   }
-  async function playClips(list, my, hooks = {}, gap = 0.6) { // gap = segundos de pausa entre una frase y la siguiente (nombre → comentario, título → descripción) // hooks[texto](audio): se llama cuando empieza a sonar esa frase (o con null si no suena)
+  async function playClips(list, my, hooks = {}, gap = 0.5) { // gap = segundos de pausa entre una frase y la siguiente (nombre → comentario, título → descripción) // hooks[texto](audio): se llama cuando empieza a sonar esa frase (o con null si no suena)
     const flush = () => Object.values(hooks).forEach((h) => h(null));
     // Las frases suenan por Web Audio (no con <audio>): así Android/iOS no sacan el reproductor del sistema con barra para mover el audio. Se descargan y decodifican todas a la vez; cada frase deja paso a la siguiente justo antes de acabar (el final de un mp3 es silencio, >0,12 s)
     if (!actx) startAudio(); // si el navegador permite sonido sin clic, el contexto arranca solo; si no, queda suspendido y se pide el clic

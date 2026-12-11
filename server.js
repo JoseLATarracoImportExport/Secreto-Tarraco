@@ -380,6 +380,10 @@ route('POST', '/api/admin/nominees/:id/bonus', async (req, res, p) => {
 }, true);
 route('POST', '/api/admin/nominees/:id/winner', async (req, res, p) =>
   json(res, 200, { bonus: await store.forceWinner(p.id) }), true);
+route('POST', '/api/admin/nominees/:id/fixed', async (req, res, p) => {
+  const b = await readJson(req);
+  json(res, 200, { fixed: await store.setFixed(int(p.id, 'Nominado'), !!b.fixed) });
+}, true);
 route('POST', '/api/admin/nominees/:id/save-person', async (req, res, p) =>
   json(res, 200, { id: await store.personFromNominee(p.id) }), true);
 route('POST', '/api/admin/reset', async (req, res) => {

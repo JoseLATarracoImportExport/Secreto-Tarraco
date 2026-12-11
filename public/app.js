@@ -1,5 +1,8 @@
 (() => {
   'use strict';
+  // Móviles de gama baja (pocos núcleos o poca memoria) o con «reducir movimiento»: fondo quieto, menos confeti y animaciones más cortas (clase .lite en fan.css)
+  const LITE = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3 || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (LITE) document.documentElement.classList.add('lite');
   const app = document.getElementById('app');
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const LS = {
@@ -353,6 +356,7 @@
 
   function confetti(n = 80) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (LITE) n = Math.ceil(n / 3);
     const fx = document.getElementById('fx');
     const colors = ['#008996', '#ffffff', '#7ed3dc', '#c3d3dc', '#284559'];
     for (let i = 0; i < n; i++) {
@@ -409,13 +413,13 @@
   setInterval(() => { if (!document.hidden) refresh(); }, 5000);
 
   const aur = document.querySelector('.aurora');
-  if (aur) for (let i = 0; i < 18; i++) { // confeti de fiesta que sube sin parar
+  if (aur && !LITE) for (let i = 0; i < 18; i++) { // confeti de fiesta que sube sin parar
     const pt = document.createElement('i');
     pt.className = 'pt';
     pt.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;--w:' + (5 + Math.random() * 6).toFixed(0) + 'px;--d:' + (9 + Math.random() * 10).toFixed(1) + 's;--dl:' + (-Math.random() * 18).toFixed(1) + 's;--dx:' + (Math.random() * 90 - 45).toFixed(0) + 'px;--c:' + ['#7ed3dc', '#ffffff', '#f4c86e', '#e86aa6', '#008996'][i % 5];
     aur.appendChild(pt);
   }
-  if (aur) for (let i = 0; i < 16; i++) {
+  if (aur && !LITE) for (let i = 0; i < 16; i++) {
     const sp = document.createElement('i');
     sp.className = 'sp';
     sp.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;top:' + (Math.random() * 100).toFixed(1) + '%;--s:' + (2 + Math.random() * 3).toFixed(1) + 'px;--d:' + (3 + Math.random() * 5).toFixed(1) + 's;--dl:' + (-Math.random() * 8).toFixed(1) + 's';

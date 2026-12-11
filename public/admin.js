@@ -121,7 +121,8 @@
         <div class="adj"><span class="muted">${n.real} ${n.real === 1 ? 'voto real' : 'votos reales'}${n.bonus ? ` · ajuste ${n.bonus > 0 ? '+' : ''}${n.bonus}` : ''}</span>
           <button class="btn sm" data-a="adj" data-d="-1" aria-label="Quitar un voto a ${esc(n.name)}">−1</button><button class="btn sm" data-a="adj" data-d="1" aria-label="Sumar un voto a ${esc(n.name)}">+1</button>
           <button class="btn sm go" data-a="winner" ${lead && n.votes > Math.max(0, ...c.nominees.filter((x) => x.id !== n.id).map((x) => x.votes)) ? 'disabled' : ''}>Hacer ganador</button>
-          ${n.bonus ? '<button class="btn sm" data-a="adjclear">Quitar ajuste</button>' : ''}</div></div>`; }).join('') || '<p class="muted">Sin nominados.</p>';
+          ${n.bonus ? '<button class="btn sm" data-a="adjclear">Quitar ajuste</button>' : ''}
+          <button class="btn sm ${n.fixed ? 'go' : ''}" data-a="fixed" title="El ganador fijo gana este premio pase lo que pase en las urnas">${n.fixed ? '★ Ganador fijo (quitar)' : '☆ Fijar como ganador'}</button></div></div>`; }).join('') || '<p class="muted">Sin nominados.</p>';
   }
 
   const OPEN = ['present', 'round', 'locked', 'reveal'];
@@ -449,6 +450,13 @@
           if (['present', 'round'].includes(D.phase) && D.roundCat !== c.id && !confirm('Hay una ronda en curso. ¿Cerrarla y lanzar "' + c.name + '"?')) return;
           if (c.played && !confirm('"' + c.name + '" ya se jugó y tiene ' + c.total + ' votos. ¿Repetir la ronda? Los votos actuales se mantienen.')) return;
           await api('/api/admin/gala', 'POST', { action: 'start', categoryId: c.id });
+          await reload();
+          break;
+        }
+        case 'fixed': {
+          const nomId = Number(el.closest('[data-nid]').dataset.nid);
+          const n = D.categories.flatMap((c) => c.nominees).find((x) => x.id === nomId);
+          await api(`/api/admin/nominees/${nomId}/fixed`, 'POST', { fixed: !n.fixed });
           await reload();
           break;
         }

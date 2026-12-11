@@ -587,6 +587,28 @@ try {
     eq((await admin('DELETE', `/api/admin/categories/${c.data.id}`)).status, 200);
   });
 
+  await t('ganador fijo: gana el premio pase lo que pase en las urnas, solo uno por premio y sin delatarse en la pantalla', async () => {
+    const c = await admin('POST', '/api/admin/categories', { name: 'Fijo' });
+    const ids = [];
+    for (const nm of ['Alfa', 'Beta', 'Gamma']) ids.push((await admin('POST', `/api/admin/categories/${c.data.id}/nominees`, { name: nm })).data.id);
+    eq((await admin('POST', `/api/admin/nominees/${ids[1]}/fixed`, { fixed: true })).status, 200);
+    eq((await admin('POST', `/api/admin/nominees/${ids[2]}/fixed`, { fixed: true })).status, 200, 'cambia de ganador fijo');
+    eq((await admin('POST', `/api/admin/nominees/${ids[1]}/fixed`, { fixed: true })).status, 200);
+    eq((await admin('POST', '/api/admin/nominees/99999/fixed', { fixed: true })).status, 404);
+    eq((await gala({ action: 'start', categoryId: c.data.id, seconds: 0 })).status, 200);
+    for (let i = 0; i < 3; i++) await vote(rid(), c.data.id, ids[0]);
+    await vote(rid(), c.data.id, ids[2]);
+    eq((await gala({ action: 'reveal' })).status, 200);
+    let s = await state(rid());
+    eq(s.round.winners, [ids[1]], 'gana el fijo aunque tenga 0 votos reales');
+    eq(s.round.nominees.find((n) => n.id === ids[1]).votes, 4, 'un voto más que el siguiente');
+    ok(!JSON.stringify(s).includes('fixed'), 'la pantalla no sabe que es fijo');
+    const o = (await overview()).categories.find((x) => x.id === c.data.id);
+    eq(o.nominees.filter((n) => n.fixed).length, 1); eq(o.nominees.find((n) => n.id === ids[1]).real, 0);
+    eq((await admin('POST', `/api/admin/nominees/${ids[1]}/fixed`, { fixed: false })).status, 200);
+    s = await state(rid()); eq(s.round.winners, [ids[0]], 'sin fijo, gana quien más votos tiene');
+    eq((await admin('DELETE', `/api/admin/categories/${c.data.id}`)).status, 200);
+  });
   await t('la misma persona repetida en un premio suma sus votos y gana una vez (sin empate)', async () => {
     const c = await admin('POST', '/api/admin/categories', { name: 'Triple' });
     const ids = [];
